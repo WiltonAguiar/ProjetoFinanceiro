@@ -1,0 +1,211 @@
+'use client';
+
+// PÁGINA PRINCIPAL: COMPOSIÇÃO LIMPA E MODULAR DOS WIDGETS (< 150 LINHAS)
+import { useFinanceDashboard } from '@/hooks/useFinanceDashboard';
+import { AppHeader } from '@/components/layout/AppHeader';
+import { FloatingActionButton } from '@/components/layout/FloatingActionButton';
+import { ScrapbookBackground } from '@/components/layout/ScrapbookBackground';
+import { SetupGuideView } from '@/components/layout/SetupGuideView';
+import { ViewTabs } from '@/components/layout/ViewTabs';
+import { AnalyticsPanel } from '@/components/dashboard/AnalyticsPanel';
+import { BudgetMetersCard } from '@/components/dashboard/BudgetMetersCard';
+import { CardsByPersonView } from '@/components/dashboard/CardsByPersonView';
+import { CoupleSettlementCard } from '@/components/dashboard/CoupleSettlementCard';
+import { GoalsView } from '@/components/dashboard/GoalsView';
+import { KpiCarousel } from '@/components/dashboard/KpiCarousel';
+import { RecurringBillsCard } from '@/components/dashboard/RecurringBillsCard';
+import { SmartAdvisorCard } from '@/components/dashboard/SmartAdvisorCard';
+import { SmartCommandBar } from '@/components/dashboard/SmartCommandBar';
+import { TransactionList } from '@/components/dashboard/TransactionList';
+import { DashboardModals } from '@/components/modals/DashboardModals';
+import { Toast } from '@/components/ui/Toast';
+
+export default function HomePage() {
+  const ctrl = useFinanceDashboard();
+
+  if (!ctrl.supabaseReady) {
+    return (
+      <>
+        <ScrapbookBackground />
+        <SetupGuideView />
+      </>
+    );
+  }
+
+  if (ctrl.loadError && !ctrl.profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <ScrapbookBackground />
+        <Toast toast={ctrl.toast} />
+        <div className="relative z-10 max-w-md w-full bg-white border-2 border-cocoa rounded-3xl p-6 shadow-card flex flex-col gap-3 text-center">
+          <div className="text-3xl">😿</div>
+          <h2 className="font-display text-lg text-cocoa">Ops, algo travou ao abrir seu diário</h2>
+          <p className="text-xs font-semibold text-cocoasoft bg-pastelpinklight border border-cocoa rounded-xl p-3">
+            {ctrl.loadError}
+          </p>
+          <div className="flex gap-2 justify-center">
+            <button
+              type="button"
+              onClick={() => void ctrl.reloadWorkspace()}
+              className="btn-sticker bg-pastelmint px-4 py-2 text-sm"
+            >
+              🔄 Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={() => void ctrl.handleSignOut()}
+              className="btn-sticker bg-white px-4 py-2 text-sm"
+            >
+              🔑 Ir para Login
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (ctrl.loading || !ctrl.profile) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <ScrapbookBackground />
+        <Toast toast={ctrl.toast} />
+        <div className="relative z-10 bg-white border-2 border-cocoa rounded-3xl px-7 py-6 shadow-card font-display text-lg text-cocoa flex items-center gap-3">
+          <span className="text-2xl animate-bounce">🐾</span> Carregando diário financeiro...
+        </div>
+      </div>
+    );
+  }
+
+  const monthlyGoalCents =
+    ctrl.viewScope === 'PERSONAL'
+      ? ctrl.profile.monthly_goal_cents
+      : ctrl.household?.shared_monthly_goal_cents ?? 150000;
+  const projectedFreeCents =
+    ctrl.viewScope === 'PERSONAL'
+      ? ctrl.personalSummary?.projectedFreeBalanceCents ?? 0
+      : ctrl.sharedSummary.netSharedBalanceCents - ctrl.sharedSummary.pendingSharedFixedExpenseCents;
+
+  return (
+    <>
+      <ScrapbookBackground />
+      <Toast toast={ctrl.toast} />
+
+      <main className="relative z-10 w-full max-w-6xl mx-auto px-3.5 py-4 md:px-6 md:py-6 flex flex-col gap-5">
+        <AppHeader
+          profile={ctrl.profile}
+          household={ctrl.household}
+          people={ctrl.people}
+          selectedMonth={ctrl.selectedMonth}
+          selectableMonths={ctrl.selectableMonths}
+          onChangeMonth={ctrl.setSelectedMonth}
+          onOpenSettings={() => ctrl.setActiveModal('SETTINGS')}
+          onSignOut={() => void ctrl.handleSignOut()}
+        />
+        <ViewTabs activeView={ctrl.activeView} onChangeView={ctrl.setActiveView} />
+        <SmartCommandBar
+          activeView={ctrl.activeView}
+          selectedMonth={ctrl.selectedMonth}
+          favoriteCard={ctrl.favoriteCard}
+          onOpenSettings={() => ctrl.setActiveModal('SETTINGS')}
+          onCommandCompleted={ctrl.reloadWorkspace}
+          onToast={ctrl.showToast}
+        />
+
+        {ctrl.activeView === 'CARDS_PEOPLE' ? (
+          <CardsByPersonView
+            selectedMonth={ctrl.selectedMonth}
+            cards={ctrl.cards}
+            people={ctrl.people}
+            byCard={ctrl.invoices.byCard}
+            byPerson={ctrl.invoices.byPerson}
+            onSettleSplits={ctrl.handleSettleSplits}
+            onOpenCardModal={() => ctrl.setActiveModal('CARD')}
+            onOpenPersonModal={() => ctrl.setActiveModal('PERSON')}
+            onDeleteCard={ctrl.handleDeleteCard}
+            onDeletePerson={ctrl.handleDeletePerson}
+            onToast={ctrl.showToast}
+          />
+        ) : ctrl.activeView === 'GOALS' ? (
+          <GoalsView
+            goalSummaries={ctrl.goalSummaries}
+            capacities={ctrl.goalCapacities}
+            onOpenNewGoal={() => { ctrl.setEditingGoal(null); ctrl.setActiveModal('GOAL'); }}
+            onEditGoal={(g) => { ctrl.setEditingGoal(g); ctrl.setActiveModal('GOAL'); }}
+            onDeleteGoal={ctrl.handleDeleteGoal}
+            onOpenContribution={(goal, defaultType) => {
+              ctrl.setContributionGoal({ goal, defaultType });
+              ctrl.setActiveModal('GOAL_CONTRIBUTION');
+            }}
+          />
+        ) : (
+          <>
+            <KpiCarousel
+              viewScope={ctrl.viewScope}
+              personalSummary={ctrl.personalSummary}
+              sharedSummary={ctrl.sharedSummary}
+              monthlyGoalCents={monthlyGoalCents}
+              pinnedGoalSummary={ctrl.pinnedGoalSummary}
+              onOpenGoalsTab={() => ctrl.setActiveView('GOALS')}
+            />
+            <RecurringBillsCard
+              checklist={ctrl.recurringChecklist}
+              onConfirmItem={ctrl.handleConfirmRecurring}
+              onDeleteItem={ctrl.handleDeleteRecurring}
+              onOpenNewRecurring={() => ctrl.setActiveModal('RECURRING')}
+            />
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-7 flex flex-col gap-4">
+                <SmartAdvisorCard
+                  advisorMetrics={ctrl.advisorMetrics}
+                  projectedFreeBalanceCents={projectedFreeCents}
+                  monthlyGoalCents={monthlyGoalCents}
+                  futureInvoices={ctrl.futureInvoices6Months}
+                  aiCache={ctrl.aiAdvisorCache}
+                  aiLoading={ctrl.advisorLoading}
+                  onRequestAIAdvisor={ctrl.handleRequestAIAdvisor}
+                />
+                <CoupleSettlementCard
+                  settlement={ctrl.settlementSummary}
+                  onOpenCardsTab={() => ctrl.setActiveView('CARDS_PEOPLE')}
+                  onOpenPersonModal={() => ctrl.setActiveModal('PERSON')}
+                  onOpenCardModal={() => ctrl.setActiveModal('CARD')}
+                  onOpenImportModal={() => ctrl.setActiveModal('IMPORT')}
+                />
+              </div>
+              <div className="lg:col-span-5">
+                <BudgetMetersCard
+                  items={ctrl.categoryBreakdown}
+                  onSelectCategoryFilter={ctrl.setCategoryFilterId}
+                  onOpenCategoryModal={() => ctrl.setActiveModal('CATEGORY')}
+                />
+              </div>
+            </section>
+            <AnalyticsPanel
+              categoryBreakdown={ctrl.categoryBreakdown}
+              evolution6Months={ctrl.evolution6Months}
+              futureInvoices={ctrl.futureInvoices6Months}
+              activeCategoryFilterId={ctrl.categoryFilterId}
+              onToggleCategoryFilter={ctrl.setCategoryFilterId}
+            />
+            <TransactionList
+              viewScope={ctrl.viewScope}
+              transactions={ctrl.monthTransactions}
+              categories={ctrl.categories}
+              cards={ctrl.cards}
+              people={ctrl.people}
+              myUserId={ctrl.profile.user_id}
+              myPersonId={ctrl.myPerson?.id ?? null}
+              activeCategoryFilterId={ctrl.categoryFilterId}
+              onChangeCategoryFilter={ctrl.setCategoryFilterId}
+              onQuickChangeCategory={ctrl.handleQuickCategoryChange}
+              onDeleteTransaction={ctrl.handleDeleteTransaction}
+              onOpenNewTxModal={() => ctrl.setActiveModal('TRANSACTION')}
+            />
+          </>
+        )}
+      </main>
+      <FloatingActionButton onClick={() => ctrl.setActiveModal('TRANSACTION')} />
+      <DashboardModals ctrl={ctrl} />
+    </>
+  );
+}

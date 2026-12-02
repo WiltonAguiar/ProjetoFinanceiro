@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nosso Controle Financeiro • Casal & Pets 🐾</title>
+
+    <!-- Fontes arredondadas e acolhedoras -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Quicksand:wght@500;600;700&display=swap"
+        rel="stylesheet" />
+
+    <!-- Tailwind CSS (CDN - só abrir o arquivo no navegador!) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        paper: '#FAF3E0',
+                        cardwarm: '#FFFDF9',
+                        cocoa: '#4A3E3D',
+                        cocoasoft: '#756361',
+                        cocoamuted: '#9E8B88',
+                        pastelpink: '#F8BBD0',
+                        pastelpinklight: '#FCE4EC',
+                        pastelmint: '#B2DFDB',
+                        pastelmintlight: '#E0F2F1',
+                        pastelyellow: '#FFF5BA',
+                        pastelyellowlight: '#FFFDE7',
+                        pastelblue: '#D6E6F2',
+                        pastelbluelight: '#EDF4FA',
+                        pastelpeach: '#FFD8BE',
+                        pastellavender: '#E1D5E7',
+                    },
+                    fontFamily: {
+                        display: ['Fredoka', 'cursive', 'sans-serif'],
+                        body: ['Quicksand', 'sans-serif'],
+                    },
+                    boxShadow: {
+                        card: '3px 5px 0px rgba(74, 62, 61, 0.14)',
+                        cardhover: '4px 7px 0px rgba(74, 62, 61, 0.18)',
+                        sticker: '0 0 0 3px #FFFFFF, 2px 4px 0px rgba(74, 62, 61, 0.18)',
+                        stickerhover: '0 0 0 3px #FFFFFF, 3px 6px 0px rgba(74, 62, 61, 0.22)',
+                        fab: '0 0 0 4px #FFFFFF, 4px 6px 0px rgba(74, 62, 61, 0.22)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js para os gráficos interativos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            color: #4A3E3D;
+            background-color: #FAF3E0;
+            background-image: radial-gradient(rgba(74, 62, 61, 0.09) 1.2px, transparent 1.2px);
+            background-size: 22px 22px;
+        }
+
+        /* Esconder barras de rolagem em carrosséis mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Efeito Glow Pastel na Barra Inteligente */
+        .glow-border {
+            background: linear-gradient(120deg, #F8BBD0, #FFF5BA, #B2DFDB, #D6E6F2, #F8BBD0);
+            background-size: 280% 280%;
+            animation: pastelGlow 7s ease infinite;
+        }
+
+        @keyframes pastelGlow {
+            0% {
+                background-position: 0% 50%;
+            }
+
+            50% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0% 50%;
+            }
+        }
+
+        /* Botão adesivo pressionável */
+        .btn-sticker {
+            font-family: 'Fredoka', cursive, sans-serif;
+            border: 2px solid #4A3E3D;
+            border-radius: 9999px;
+            box-shadow: 0 0 0 3px #FFFFFF, 2px 4px 0px rgba(74, 62, 61, 0.18);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .btn-sticker:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 0 3px #FFFFFF, 3px 6px 0px rgba(74, 62, 61, 0.22);
+        }
+
+        .btn-sticker:active {
+            transform: scale(0.96);
+            box-shadow: 0 0 0 3px #FFFFFF, 1px 2px 0px rgba(74, 62, 61, 0.16);
+        }
+
+        /* Polaroid com Washi Tape (fita adesiva) */
+        .polaroid-tape::before {
+            content: "";
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-3deg);
+            width: 48px;
+            height: 15px;
+            background: rgba(248, 187, 208, 0.8);
+            border: 1px dashed rgba(74, 62, 61, 0.35);
+            border-radius: 3px;
+        }
+
+        /* Animação do microfone gravando */
+        @keyframes pulseMic {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.08);
+            }
+        }
+
+        .mic-recording {
+            background-color: #F28B82 !important;
+            color: #FFFFFF !important;
+            animation: pulseMic 1s infinite;
+        }
+
+        /* Animação de entrada dos modais */
+        @keyframes slideUp {
+            from {
+                transform: translateY(36px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-sheet-anim {
+            animation: slideUp 0.22s ease;
+        }
+
+        /* Toast */
+        #toast {
+            transform: translateX(-50%) translateY(-120px);
+            transition: transform 0.25s ease;
+        }
+
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen overflow-x-hidden pb-24">
+
+    <!-- =========================================================
+       ADESIVOS FLUTUANTES NO FUNDO (SCRAPBOOK)
+       Dica: troque os SVGs ou emojis por <img src="sua-foto.png">
+       ========================================================= -->
+    <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
+        <!-- Gatinho 1 (topo direito) -->
+        <svg class="absolute top-16 -right-3 lg:right-4 w-24 lg:w-28 opacity-75 rotate-6 drop-shadow-md"
+            viewBox="0 0 120 110" fill="none">
+            <path
+                d="M25 42 L20 18 L42 30 C52 26 68 26 78 30 L100 18 L95 42 C104 52 106 72 95 86 C82 100 38 100 25 86 C14 72 16 52 25 42Z"
+                fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" />
+            <path
+                d="M25 42 L20 18 L42 30 C52 26 68 26 78 30 L100 18 L95 42 C104 52 106 72 95 86 C82 100 38 100 25 86 C14 72 16 52 25 42Z"
+                fill="#E5DCD5" stroke="#4A3E3D" stroke-width="3.5" stroke-linejoin="round" />
+            <path d="M52 28 V38 M60 27 V40 M68 28 V38" stroke="#4A3E3D" stroke-width="3" stroke-linecap="round" />
+            <circle cx="44" cy="56" r="4" fill="#4A3E3D" />
+            <circle cx="76" cy="56" r="4" fill="#4A3E3D" />
+            <ellipse cx="36" cy="64" rx="6" ry="3.5" fill="#F8BBD0" />
+            <ellipse cx="84" cy="64" rx="6" ry="3.5" fill="#F8BBD0" />
+            <path d="M55 62 Q60 68 65 62" stroke="#4A3E3D" stroke-width="2.8" stroke-linecap="round" fill="none" />
+            <path d="M18 60 H30 M19 67 H30 M90 60 H102 M90 67 H101" stroke="#4A3E3D" stroke-width="2.5"
+                stroke-linecap="round" />
+        </svg>
+
+        <!-- Gatinho 2 (inferior esquerdo) -->
+        <svg class="absolute bottom-28 -left-3 lg:left-4 w-24 lg:w-28 opacity-75 -rotate-6 drop-shadow-md"
+            viewBox="0 0 120 110" fill="none">
+            <path
+                d="M26 44 L22 20 L44 32 C54 28 66 28 76 32 L98 20 L94 44 C103 55 103 74 92 86 C78 98 42 98 28 86 C17 74 17 55 26 44Z"
+                fill="#FFFFFF" stroke="#FFFFFF" stroke-width="10" stroke-linejoin="round" />
+            <path
+                d="M26 44 L22 20 L44 32 C54 28 66 28 76 32 L98 20 L94 44 C103 55 103 74 92 86 C78 98 42 98 28 86 C17 74 17 55 26 44Z"
+                fill="#FFF5BA" stroke="#4A3E3D" stroke-width="3.5" stroke-linejoin="round" />
+            <circle cx="45" cy="58" r="3.8" fill="#4A3E3D" />
+            <circle cx="75" cy="58" r="3.8" fill="#4A3E3D" />
+            <ellipse cx="38" cy="66" rx="5.5" ry="3" fill="#F8BBD0" />
+            <ellipse cx="82" cy="66" rx="5.5" ry="3" fill="#F8BBD0" />
+            <path d="M56 63 Q60 67 64 63" stroke="#4A3E3D" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+
+        <!-- Polaroid 1 (Desktop) - Troque o emoji pela foto de vocês -->
+        <div class="hidden xl:block absolute top-52 left-5 w-28 -rotate-6 opacity-80">
+            <div
+                class="polaroid-tape relative bg-white border-2 border-cocoa rounded-xl p-2 pb-4 shadow-md text-center">
+                <div
+                    class="bg-pastelbluelight rounded-md h-20 flex items-center justify-center text-3xl overflow-hidden">
+                    💑</div>
+                <div class="font-display text-xs text-cocoasoft mt-1.5">Eu &amp; Samily</div>
+            </div>
+        </div>
+
+        <!-- Polaroid 2 (Desktop) - Troque o emoji pela foto dos gatos -->
+        <div class="hidden xl:block absolute bottom-16 right-6 w-28 rotate-6 opacity-80">
+            <div
+                class="polaroid-tape relative bg-white border-2 border-cocoa rounded-xl p-2 pb-4 shadow-md text-center">
+                <div
+                    class="bg-pastelpinklight rounded-md h-20 flex items-center justify-center text-3xl overflow-hidden">
+                    🐱🐾</div>
+                <div class="font-display text-xs text-cocoasoft mt-1.5">Nossos Gatos</div>
+            </div>
+        </div>
+
+        <!-- Patinhas decorativas -->
+        <svg class="absolute top-[42%] right-3 w-11 opacity-40 -rotate-12" viewBox="0 0 64 64" fill="#F8BBD0"
+            stroke="#4A3E3D" stroke-width="3">
+            <ellipse cx="32" cy="42" rx="14" ry="11" />
+            <circle cx="17" cy="26" r="5.5" />
+            <circle cx="27" cy="18" r="5.5" />
+            <circle cx="38" cy="18" r="5.5" />
+            <circle cx="48" cy="26" r="5.5" />
+        </svg>
+        <svg class="absolute top-[18%] left-2 w-10 opacity-35 rotate-12" viewBox="0 0 64 64" fill="#B2DFDB"
+            stroke="#4A3E3D" stroke-width="3">
+            <ellipse cx="32" cy="42" rx="14" ry="11" />
+            <circle cx="17" cy="26" r="5.5" />
+            <circle cx="27" cy="18" r="5.5" />
+            <circle cx="38" cy="18" r="5.5" />
+            <circle cx="48" cy="26" r="5.5" />
+        </svg>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" role="status" aria-live="polite"
+        class="fixed top-4 left-1/2 z-50 bg-pastelmint text-cocoa border-2 border-cocoa rounded-full px-5 py-3 font-display text-sm shadow-sticker max-w-[92vw] text-center">
+    </div>
+
+    <!-- =========================================================
+       CONTAINER PRINCIPAL (MOBILE-FIRST)
+       ========================================================= -->
+    <main class="relative z-10 w-full max-w-6xl mx-auto px-3.5 py-4 md:px-6 md:py-6 flex flex-col gap-5">
+
+        <!-- 1. HEADER -->
+        <header
+            class="bg-white border-2 border-cocoa rounded-[22px] px-4 py-3.5 shadow-card flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-12 h-12 bg-pastelpinklight border-2 border-cocoa rounded-2xl flex items-center justify-center text-2xl shadow-sticker -rotate-3 shrink-0">
+                    🐾
+                </div>
+                <div>
+                    <h1 class="font-display text-lg md:text-xl font-semibold leading-tight text-cocoa">Nosso Controle
+                        Financeiro</h1>
+                    <p class="text-xs font-semibold text-cocoasoft">Casal &amp; Pets • Diário Inteligente</p>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
+                <select id="monthSelect" aria-label="Selecionar mês"
+                    class="font-display text-sm text-cocoa bg-pastelyellow border-2 border-cocoa rounded-full px-4 py-2 min-h-[44px] cursor-pointer outline-none shadow-[2px_2px_0_rgba(74,62,61,0.15)]">
+                    <option value="2026-12">Dezembro 2026</option>
+                    <option value="2026-11">Novembro 2026</option>
+                    <option value="2026-10">Outubro 2026</option>
+                </select>
+
+                <div class="flex items-center gap-2">
+                    <div
+                        class="inline-flex items-center gap-2 bg-pastelbluelight border-2 border-cocoa rounded-full py-1 pl-1.5 pr-3 font-display text-xs sm:text-sm min-h-[44px]">
+                        <div class="flex">
+                            <span
+                                class="w-7 h-7 rounded-full border-2 border-cocoa bg-pastelpink flex items-center justify-center text-xs font-bold">W</span>
+                            <span
+                                class="w-7 h-7 rounded-full border-2 border-cocoa bg-pastelmint flex items-center justify-center text-xs font-bold -ml-2">S</span>
+                        </div>
+                        <span>Eu &amp; Samily</span>
+                    </div>
+
+                    <button id="openSettingsBtn" type="button" title="Configurações do casal e cartão favorito"
+                        aria-label="Configurações"
+                        class="btn-sticker bg-white w-11 h-11 min-w-[44px] flex items-center justify-center text-lg">
+                        ⚙️
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. BARRA DE COMANDO INTELIGENTE (TEXTO / VOZ / PERGUNTAS) -->
+        <section aria-label="Barra inteligente com IA" class="glow-border rounded-[24px] p-[3px] shadow-card">
+            <div class="bg-white border-2 border-cocoa rounded-[21px] p-4 flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="font-display text-sm sm:text-base flex items-center gap-1.5">
+                        ✨ Lançar gasto ou perguntar para a IA
+                    </span>
+                    <button id="cardBadgeBtn" type="button" title="Clique para mudar o cartão padrão"
+                        class="inline-flex items-center gap-1.5 bg-pastellavender border-[1.5px] border-cocoa rounded-full px-3 py-1 text-xs font-bold hover:-translate-y-0.5 transition-transform">
+                        💳 Cartão Padrão: <strong id="defaultCardName">Nubank</strong>
+                    </button>
+                </div>
+
+                <div class="flex flex-col md:flex-row gap-2.5 md:items-center">
+                    <div
+                        class="flex-1 flex items-center gap-2 bg-paper border-2 border-cocoa rounded-2xl py-1.5 pl-3.5 pr-2 focus-within:bg-white focus-within:ring-4 focus-within:ring-pastelmint/60 transition">
+                        <input id="smartInput" type="text" autocomplete="off"
+                            placeholder='Ex: "Ração dos gatos R$ 145 no crédito" ou "Quanto gastei com mercado?"'
+                            class="w-full bg-transparent border-none outline-none font-body font-semibold text-sm sm:text-base text-cocoa placeholder:text-cocoamuted placeholder:font-medium min-h-[36px]" />
+                        <button id="micBtn" type="button" title="Falar gasto por voz" aria-label="Gravar áudio"
+                            class="w-10 h-10 min-w-[40px] rounded-xl border-[1.5px] border-cocoa bg-pastelyellow text-cocoa text-lg flex items-center justify-center cursor-pointer hover:scale-105 transition">
+                            🎙️
+                        </button>
+                    </div>
+
+                    <button id="registerAiBtn" type="button"
+                        class="btn-sticker bg-pastelmint px-5 py-2.5 min-h-[48px] text-sm sm:text-base font-medium inline-flex items-center justify-center gap-1.5 shrink-0">
+                        ✨ Registrar / Perguntar
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-cocoamuted">Testar rápido:</span>
+                    <button type="button"
+                        class="hint-chip text-xs font-bold bg-paper border-[1.5px] border-dashed border-cocoasoft rounded-full px-2.5 py-1 text-cocoasoft hover:bg-pastelyellowlight hover:text-cocoa transition"
+                        data-example="Almoço R$ 58 no crédito">🍽️ Almoço R$ 58 crédito</button>
+                    <button type="button"
+                        class="hint-chip text-xs font-bold bg-paper border-[1.5px] border-dashed border-cocoasoft rounded-full px-2.5 py-1 text-cocoasoft hover:bg-pastelyellowlight hover:text-cocoa transition"
+                        data-example="Ração dos gatos R$ 145 no pix">🐱 Ração R$ 145 pix</button>
+                    <button type="button"
+                        class="hint-chip text-xs font-bold bg-paper border-[1.5px] border-dashed border-cocoasoft rounded-full px-2.5 py-1 text-cocoasoft hover:bg-pastelyellowlight hover:text-cocoa transition"
+                        data-example="Freelance recebi R$ 600">💰 Recebi R$ 600</button>
+                    <button type="button"
+                        class="hint-chip text-xs font-bold bg-paper border-[1.5px] border-dashed border-cocoasoft rounded-full px-2.5 py-1 text-cocoasoft hover:bg-pastelyellowlight hover:text-cocoa transition"
+                        data-example="Para onde foi meu dinheiro este mês?">🔎 Para onde foi o dinheiro?</button>
+                </div>
+
+                <!-- Resposta viva sob demanda -->
+                <div id="aiQueryAnswer"
+                    class="hidden bg-pastelmintlight border-2 border-cocoa rounded-2xl p-3.5 text-sm font-semibold">
+                    <div class="flex items-center justify-between font-display mb-1.5">
+                        <span id="aiQueryTitle">🐾 Análise instantânea</span>
+                        <button id="closeAiAnswer" type="button"
+                            class="text-xs font-bold text-cocoamuted hover:text-red-700 px-2 py-0.5 rounded-lg">✕
+                            fechar</button>
+                    </div>
+                    <p id="aiQueryText" class="text-cocoa"></p>
+                    <div id="aiQueryBars" class="flex flex-col gap-1.5 mt-2.5"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. KPI CARDS (CARROSSEL NO MOBILE / 3 COLUNAS NO DESKTOP) -->
+        <section aria-label="Resumo financeiro"
+            class="flex md:grid md:grid-cols-3 gap-3.5 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 no-scrollbar">
+            <!-- Saldo -->
+            <article
+                class="flex-none w-[84%] md:w-auto snap-start bg-pastelmintlight border-2 border-cocoa rounded-[22px_16px_22px_16px] p-4.5 p-5 shadow-card hover:-translate-y-1 hover:shadow-cardhover transition flex flex-col justify-between gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-display text-sm text-cocoasoft">Saldo do Mês</span>
+                    <span
+                        class="w-9 h-9 bg-white border-2 border-cocoa rounded-xl flex items-center justify-center text-lg shadow-[0_0_0_2px_#FFFFFF]">🐷</span>
+                </div>
+                <div id="kpiSaldo" class="font-display text-3xl font-semibold text-cocoa tracking-tight">R$ 0,00</div>
+                <div class="flex items-center justify-between text-xs font-bold text-cocoasoft">
+                    <span>Livre após gastos</span>
+                    <span id="kpiSavingsRate">0% poupado</span>
+                </div>
+            </article>
+
+            <!-- Entradas & Saídas -->
+            <article
+                class="flex-none w-[84%] md:w-auto snap-start bg-pastelpinklight border-2 border-cocoa rounded-[22px_16px_22px_16px] p-5 shadow-card hover:-translate-y-1 hover:shadow-cardhover transition flex flex-col justify-between gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-display text-sm text-cocoasoft">Entradas &amp; Saídas</span>
+                    <span
+                        class="w-9 h-9 bg-white border-2 border-cocoa rounded-xl flex items-center justify-center text-lg shadow-[0_0_0_2px_#FFFFFF]">💌</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="bg-white border-[1.5px] border-cocoa rounded-xl px-2.5 py-1.5">
+                        <small class="block text-[11px] font-bold text-cocoasoft">Entradas</small>
+                        <strong id="kpiEntradas" class="font-display text-sm sm:text-base text-green-700">R$
+                            0,00</strong>
+                    </div>
+                    <div class="bg-white border-[1.5px] border-cocoa rounded-xl px-2.5 py-1.5">
+                        <small class="block text-[11px] font-bold text-cocoasoft">Saídas</small>
+                        <strong id="kpiSaidas" class="font-display text-sm sm:text-base text-red-700">R$ 0,00</strong>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-xs font-bold text-cocoasoft">
+                    <span id="kpiTxCount">0 lançamentos</span>
+                    <span>Atualizado agora</span>
+                </div>
+            </article>
+
+            <!-- Meta de Economia -->
+            <article
+                class="flex-none w-[84%] md:w-auto snap-start bg-pastelyellowlight border-2 border-cocoa rounded-[22px_16px_22px_16px] p-5 shadow-card hover:-translate-y-1 hover:shadow-cardhover transition flex flex-col justify-between gap-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-display text-sm text-cocoasoft">Meta de Economia</span>
+                    <span
+                        class="w-9 h-9 bg-white border-2 border-cocoa rounded-xl flex items-center justify-center text-lg shadow-[0_0_0_2px_#FFFFFF]">⭐</span>
+                </div>
+                <div id="kpiMetaTitle" class="font-display text-2xl font-semibold text-cocoa">0% da meta</div>
+                <div class="w-full h-3.5 bg-white border-2 border-cocoa rounded-full overflow-hidden">
+                    <div id="kpiMetaBar" class="h-full rounded-full transition-all duration-500"
+                        style="width:0%; background: linear-gradient(90deg, #B2DFDB, #F8BBD0);"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs font-bold text-cocoasoft">
+                    <span id="kpiMetaLabel">Objetivo: R$ 1.500/mês</span>
+                    <span id="kpiHealthTag">Saúde: Boa</span>
+                </div>
+            </article>
+        </section>
+
+        <!-- 4. RESUMO EXECUTIVO DA IA & METAS POR CATEGORIA -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <article
+                class="lg:col-span-7 bg-white border-2 border-cocoa rounded-[20px] p-5 shadow-card flex flex-col justify-between gap-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="font-display text-lg flex items-center gap-2">🐱 Resumo Executivo da IA</h2>
+                    <span id="healthBadge"
+                        class="inline-flex items-center gap-1.5 bg-pastelmintlight text-green-900 border-[1.5px] border-green-900 rounded-full px-3 py-1 font-display text-xs">
+                        ✨ Orçamento saudável
+                    </span>
+                </div>
+
+                <div id="aiSummaryText"
+                    class="bg-paper border-2 border-dashed border-cocoasoft rounded-2xl p-3.5 text-sm font-semibold leading-relaxed">
+                    Carregando análise do mês...
+                </div>
+
+                <div class="flex flex-wrap gap-2.5">
+                    <button id="openImportBtn" type="button"
+                        class="btn-sticker bg-pastelblue px-4 py-2 min-h-[42px] text-xs sm:text-sm inline-flex items-center gap-1.5">
+                        📄 Importar Extrato (OFX/CSV)
+                    </button>
+                    <button id="openNewCategoryBtn" type="button"
+                        class="btn-sticker bg-pastelyellow px-4 py-2 min-h-[42px] text-xs sm:text-sm inline-flex items-center gap-1.5">
+                        ＋ Nova Categoria
+                    </button>
+                </div>
+            </article>
+
+            <article
+                class="lg:col-span-5 bg-white border-2 border-cocoa rounded-[20px] p-5 shadow-card flex flex-col gap-3">
+                <h2 class="font-display text-lg flex items-center gap-2">🎯 Limites das Categorias</h2>
+                <div id="budgetMeters" class="flex flex-col gap-2.5"></div>
+            </article>
+        </section>
+
+        <!-- 5. ANALYTICS (GRÁFICOS VIVOS + ABA POWER BI EMBEDDED) -->
+        <section class="bg-white border-2 border-cocoa rounded-[20px] p-5 shadow-card flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-display text-lg flex items-center gap-2">📊 Painel Analítico</h2>
+                <div class="inline-flex bg-paper border-2 border-cocoa rounded-full p-1 gap-1" role="tablist">
+                    <button type="button"
+                        class="tab-pill active font-display text-xs px-3.5 py-1.5 rounded-full bg-pastelyellow border-[1.5px] border-cocoa text-cocoa"
+                        data-tab="charts">
+                        Gráficos Vivos
+                    </button>
+                    <button type="button"
+                        class="tab-pill font-display text-xs px-3.5 py-1.5 rounded-full text-cocoasoft"
+                        data-tab="powerbi">
+                        Power BI
+                    </button>
+                </div>
+            </div>
+
+            <!-- Aba 1: Chart.js -->
+            <div id="tabCharts" class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div
+                    class="md:col-span-7 bg-cardwarm border border-cocoa/25 rounded-2xl p-3.5 flex flex-col min-h-[260px]">
+                    <h4 class="font-display text-sm text-cocoasoft mb-2.5">Fluxo de Gastos por Categoria (R$)</h4>
+                    <div class="relative flex-1 min-h-[210px]">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+                <div
+                    class="md:col-span-5 bg-cardwarm border border-cocoa/25 rounded-2xl p-3.5 flex flex-col min-h-[260px]">
+                    <h4 class="font-display text-sm text-cocoasoft mb-2.5">Distribuição do Orçamento</h4>
+                    <div class="relative flex-1 min-h-[210px]">
+                        <canvas id="donutChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aba 2: Power BI Embedded -->
+            <div id="tabPowerbi" class="hidden flex-col gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <input id="powerBiUrlInput" type="url"
+                        placeholder="Cole aqui a URL de incorporação (Embed URL) do seu Power BI..."
+                        class="flex-1 min-w-[200px] bg-paper border-2 border-cocoa rounded-2xl px-3.5 py-2.5 text-sm font-semibold outline-none focus:bg-white focus:ring-4 focus:ring-pastelpink/60" />
+                    <button id="savePowerBiBtn" type="button" class="btn-sticker bg-pastelmint px-5 py-2.5 text-sm">
+                        Conectar Power BI
+                    </button>
+                </div>
+                <div id="powerBiContainer"
+                    class="w-full min-h-[340px] bg-paper border-2 border-dashed border-cocoasoft rounded-2xl flex flex-col items-center justify-center text-center p-5 gap-2 overflow-hidden">
+                    <div class="text-4xl">📈</div>
+                    <strong class="font-display text-base">Seu relatório do Power BI entra aqui!</strong>
+                    <p class="text-sm max-w-md text-cocoasoft font-medium">
+                        No Power BI Service, vá em <em>Arquivo &gt; Incorporar relatório &gt; Publicar na Web</em>,
+                        copie a URL do <code>src</code> do iframe e cole acima.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. HISTÓRICO DE TRANSAÇÕES -->
+        <section class="bg-white border-2 border-cocoa rounded-[20px] p-5 shadow-card flex flex-col gap-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="font-display text-lg flex items-center gap-2">🧾 Lançamentos Recentes</h2>
+                <button id="openTxModalTopBtn" type="button"
+                    class="btn-sticker bg-pastelpink px-4 py-2 min-h-[42px] text-sm">
+                    ＋ Novo Gasto
+                </button>
+            </div>
+
+            <div id="categoryFilters" class="flex gap-2 overflow-x-auto pb-1 no-scrollbar"
+                aria-label="Filtrar por categoria"></div>
+
+            <div id="txList" class="flex flex-col gap-2.5"></div>
+        </section>
+
+    </main>
+
+    <!-- BOTÃO FLUTUANTE MOBILE-FIRST -->
+    <button id="fabNewTx" type="button"
+        class="btn-sticker fixed right-4 bottom-5 z-40 bg-pastelpink px-5 py-3 min-h-[54px] text-base shadow-fab">
+        ＋ Novo Gasto
+    </button>
+
+    <!-- =========================================================
+       MODAL 1: NOVO GASTO / RECEITA (BOTTOM-SHEET MOBILE)
+       ========================================================= -->
+    <div id="txModal"
+        class="modal-backdrop fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] z-50 hidden items-end md:items-center justify-center md:p-5"
+        aria-hidden="true">
+        <div class="modal-sheet-anim w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border-2 border-cocoa border-b-0 md:border-b-2 rounded-t-[26px] md:rounded-[26px] p-5 pb-7 shadow-xl"
+            role="dialog">
+            <div class="w-11 h-1.5 bg-cocoa/25 rounded-full mx-auto mb-3.5 md:hidden"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display text-xl">📝 Novo Lançamento</h3>
+                <button type="button"
+                    class="close-modal btn-sticker bg-white w-10 h-10 flex items-center justify-center"
+                    data-close="txModal">✕</button>
+            </div>
+
+            <form id="txForm" class="flex flex-col gap-3">
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="typeDespesaBtn"
+                        class="font-display border-2 border-cocoa rounded-2xl min-h-[46px] bg-pastelpink">💸
+                        Despesa</button>
+                    <button type="button" id="typeReceitaBtn"
+                        class="font-display border-2 border-cocoa rounded-2xl min-h-[46px] bg-paper">💰 Receita</button>
+                </div>
+                <input type="hidden" id="txType" value="DESPESA" />
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="flex flex-col gap-1">
+                        <label for="txValor" class="font-display text-xs text-cocoasoft">Valor (R$)</label>
+                        <input id="txValor" type="number" step="0.01" min="0.01" placeholder="45.90" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white focus:ring-4 focus:ring-pastelpink/60" />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="txData" class="font-display text-xs text-cocoasoft">Data</label>
+                        <input id="txData" type="date" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white focus:ring-4 focus:ring-pastelpink/60" />
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <label for="txDesc" class="font-display text-xs text-cocoasoft">Descrição</label>
+                    <input id="txDesc" type="text" placeholder="Ex: Ração dos gatos na Cobasi" required
+                        class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white focus:ring-4 focus:ring-pastelpink/60" />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="flex flex-col gap-1">
+                        <label for="txCategoria" class="font-display text-xs text-cocoasoft">Categoria</label>
+                        <select id="txCategoria"
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white"></select>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="txQuem" class="font-display text-xs text-cocoasoft">Quem pagou?</label>
+                        <select id="txQuem"
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white">
+                            <option value="Eu">Eu</option>
+                            <option value="Samily">Samily</option>
+                            <option value="Casal">Casal (Dividido)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <label for="txPagamento" class="font-display text-xs text-cocoasoft">Forma de Pagamento</label>
+                    <select id="txPagamento"
+                        class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white">
+                        <option value="Crédito (Cartão Padrão)">💳 Crédito (Cartão Padrão)</option>
+                        <option value="Pix">⚡ Pix</option>
+                        <option value="Débito">🏦 Débito</option>
+                        <option value="Dinheiro">💵 Dinheiro</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn-sticker bg-pastelmint py-3 mt-1 text-base">
+                    ✅ Salvar Lançamento
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+       MODAL 2: NOVA CATEGORIA DINÂMICA
+       ========================================================= -->
+    <div id="catModal"
+        class="modal-backdrop fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] z-50 hidden items-end md:items-center justify-center md:p-5"
+        aria-hidden="true">
+        <div class="modal-sheet-anim w-full max-w-lg bg-white border-2 border-cocoa border-b-0 md:border-b-2 rounded-t-[26px] md:rounded-[26px] p-5 pb-7 shadow-xl"
+            role="dialog">
+            <div class="w-11 h-1.5 bg-cocoa/25 rounded-full mx-auto mb-3.5 md:hidden"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display text-xl">🏷️ Nova Categoria</h3>
+                <button type="button"
+                    class="close-modal btn-sticker bg-white w-10 h-10 flex items-center justify-center"
+                    data-close="catModal">✕</button>
+            </div>
+
+            <form id="catForm" class="flex flex-col gap-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="flex flex-col gap-1">
+                        <label for="catName" class="font-display text-xs text-cocoasoft">Nome</label>
+                        <input id="catName" type="text" placeholder="Ex: Veterinário" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="catEmoji" class="font-display text-xs text-cocoasoft">Emoji</label>
+                        <input id="catEmoji" type="text" value="🐾" maxlength="4" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="flex flex-col gap-1">
+                        <label for="catLimit" class="font-display text-xs text-cocoasoft">Limite Mensal (R$)</label>
+                        <input id="catLimit" type="number" step="10" min="0" value="400" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="catColor" class="font-display text-xs text-cocoasoft">Cor Pastel</label>
+                        <select id="catColor"
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white">
+                            <option value="#F8BBD0">Rosa Doce</option>
+                            <option value="#B2DFDB">Menta Pastel</option>
+                            <option value="#FFF5BA">Amarelo Manteiga</option>
+                            <option value="#D6E6F2">Azul Nuvem</option>
+                            <option value="#FFD8BE">Pêssego</option>
+                            <option value="#E1D5E7">Lavanda</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-sticker bg-pastelyellow py-3 mt-1 text-base">
+                    ✨ Criar Categoria
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+       MODAL 3: CONFIGURAÇÕES (CARTÃO PADRÃO / META / WEBHOOK)
+       ========================================================= -->
+    <div id="settingsModal"
+        class="modal-backdrop fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] z-50 hidden items-end md:items-center justify-center md:p-5"
+        aria-hidden="true">
+        <div class="modal-sheet-anim w-full max-w-lg bg-white border-2 border-cocoa border-b-0 md:border-b-2 rounded-t-[26px] md:rounded-[26px] p-5 pb-7 shadow-xl"
+            role="dialog">
+            <div class="w-11 h-1.5 bg-cocoa/25 rounded-full mx-auto mb-3.5 md:hidden"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display text-xl">⚙️ Perfil do Casal &amp; Integração</h3>
+                <button type="button"
+                    class="close-modal btn-sticker bg-white w-10 h-10 flex items-center justify-center"
+                    data-close="settingsModal">✕</button>
+            </div>
+
+            <form id="settingsForm" class="flex flex-col gap-3">
+                <div class="flex flex-col gap-1">
+                    <label for="setFavoriteCard" class="font-display text-xs text-cocoasoft">Cartão de Crédito Favorito
+                        (Padrão)</label>
+                    <input id="setFavoriteCard" type="text" placeholder="Ex: Nubank" required
+                        class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="flex flex-col gap-1">
+                        <label for="setMonthlyGoal" class="font-display text-xs text-cocoasoft">Meta de Economia
+                            (R$/mês)</label>
+                        <input id="setMonthlyGoal" type="number" step="50" min="0" required
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <label for="setWebhook" class="font-display text-xs text-cocoasoft">Webhook n8n
+                            (Opcional)</label>
+                        <input id="setWebhook" type="url" placeholder="https://seu-n8n/webhook/..."
+                            class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white" />
+                    </div>
+                </div>
+
+                <p class="text-xs text-cocoasoft font-semibold">
+                    💡 Sem Webhook configurado, tudo funciona 100% offline no navegador (salvo no
+                    <code>localStorage</code>).
+                </p>
+
+                <div class="flex gap-2 mt-1">
+                    <button type="submit" class="btn-sticker bg-pastelmint flex-1 py-2.5 text-sm">💾 Salvar</button>
+                    <button type="button" id="resetDemoBtn" class="btn-sticker bg-white px-4 py-2.5 text-xs">↺ Resetar
+                        Demo</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+       MODAL 4: IMPORTAR EXTRATO (OFX / CSV SEM DUPLICAR)
+       ========================================================= -->
+    <div id="importModal"
+        class="modal-backdrop fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] z-50 hidden items-end md:items-center justify-center md:p-5"
+        aria-hidden="true">
+        <div class="modal-sheet-anim w-full max-w-lg bg-white border-2 border-cocoa border-b-0 md:border-b-2 rounded-t-[26px] md:rounded-[26px] p-5 pb-7 shadow-xl"
+            role="dialog">
+            <div class="w-11 h-1.5 bg-cocoa/25 rounded-full mx-auto mb-3.5 md:hidden"></div>
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display text-xl">📄 Importar Extrato Bancário</h3>
+                <button type="button"
+                    class="close-modal btn-sticker bg-white w-10 h-10 flex items-center justify-center"
+                    data-close="importModal">✕</button>
+            </div>
+
+            <div class="flex flex-col gap-3">
+                <p class="text-sm font-semibold text-cocoasoft">
+                    Envie um arquivo <strong>.OFX</strong> ou <strong>.CSV</strong> (<code>data,descricao,valor</code>).
+                    A trava de <strong>FITID / Hash</strong> bloqueia automaticamente lançamentos repetidos.
+                </p>
+
+                <input id="statementFile" type="file" accept=".ofx,.csv,.txt"
+                    class="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 text-sm font-semibold" />
+
+                <button id="processImportBtn" type="button" class="btn-sticker bg-pastelblue py-3 text-base">
+                    🔍 Ler e Importar sem Duplicar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+       SCRIPT DA APLICAÇÃO
+       ========================================================= -->
+    <script>
+        const STORAGE_KEY = "financas_casal_pets_standalone_v1";
+
+        const DEFAULT_STATE = {
+            settings: {
+                favoriteCard: "Nubank",
+                monthlyGoal: 1500,
+                webhookUrl: "",
+                powerBiUrl: ""
+            },
+            categories: [
+                { name: "Ração & Gatos", emoji: "🐱", limit: 450, color: "#F8BBD0" },
+                { name: "Mercado", emoji: "🛒", limit: 1100, color: "#B2DFDB" },
+                { name: "Alimentação", emoji: "🍽️", limit: 600, color: "#FFD8BE" },
+                { name: "Contas Fixas", emoji: "🏠", limit: 2200, color: "#D6E6F2" },
+                { name: "Lazer", emoji: "🎬", limit: 450, color: "#FFF5BA" },
+                { name: "Transporte", emoji: "🚗", limit: 350, color: "#E1D5E7" },
+                { name: "Receitas", emoji: "💰", limit: 0, color: "#C8E6C9" }
+            ],
+            transactions: [
+                { id: "tx-1", hash: "2026-12-01_6800.00_SALARIO", date: "2026-12-01", type: "RECEITA", category: "Receitas", desc: "Salário + Renda do Casal", who: "Casal", payment: "Pix", amount: 6800.00 },
+                { id: "tx-2", hash: "2026-12-01_1850.00_ALUGUEL", date: "2026-12-01", type: "DESPESA", category: "Contas Fixas", desc: "Aluguel e Condomínio", who: "Casal", payment: "Pix", amount: 1850.00 },
+                { id: "tx-3", hash: "2026-12-01_169.90_COBASI", date: "2026-12-01", type: "DESPESA", category: "Ração & Gatos", desc: "Ração Golden Gatos + Areia", who: "Samily", payment: "Crédito (Nubank)", amount: 169.90 },
+                { id: "tx-4", hash: "2026-12-01_485.40_MERCADO", date: "2026-12-01", type: "DESPESA", category: "Mercado", desc: "Compras da semana no mercado", who: "Eu", payment: "Crédito (Nubank)", amount: 485.40 },
+                { id: "tx-5", hash: "2026-12-01_124.00_JANTAR", date: "2026-12-01", type: "DESPESA", category: "Alimentação", desc: "Hambúrguer artesanal de sexta", who: "Casal", payment: "Crédito (Nubank)", amount: 124.00 },
+                { id: "tx-6", hash: "2026-12-01_92.00_CINEMA", date: "2026-12-01", type: "DESPESA", category: "Lazer", desc: "Cinema + pipoca", who: "Eu", payment: "Débito", amount: 92.00 }
+            ]
+        };
+
+        let state = loadState();
+        let activeFilter = "Todos";
+        let barChartInstance = null;
+        let donutChartInstance = null;
+
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) return JSON.parse(saved);
+            } catch (e) { }
+            return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        }
+
+        function saveState() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { }
+        }
+
+        function toCents(val) {
+            return Math.round(Number(val) * 100);
+        }
+
+        function formatBRL(value) {
+            return Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        }
+
+        function makeHash(date, amount, desc) {
+            const cleanDesc = desc.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+            return `${date}_${Number(amount).toFixed(2)}_${cleanDesc}`;
+        }
+
+        function showToast(message, isWarn = false) {
+            const toast = document.getElementById("toast");
+            toast.textContent = message;
+            toast.style.backgroundColor = isWarn ? "#FFF5BA" : "#B2DFDB";
+            toast.classList.add("show");
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => toast.classList.remove("show"), 3400);
+        }
+
+        function getCategoryObj(name) {
+            return state.categories.find(c => c.name === name) || {
+                name, emoji: "🏷️", limit: 0, color: "#D6E6F2"
+            };
+        }
+
+        function getFilteredByMonth() {
+            const selectedMonth = document.getElementById("monthSelect").value;
+            const inMonth = state.transactions.filter(t => t.date.startsWith(selectedMonth));
+            return inMonth.length > 0 ? inMonth : state.transactions;
+        }
+
+        // =========================================================
+        // PARSER DA BARRA INTELIGENTE (LANÇAMENTO + PERGUNTAS)
+        // =========================================================
+        async function handleSmartCommand() {
+            const inputEl = document.getElementById("smartInput");
+            const text = inputEl.value.trim();
+            if (!text) return;
+
+            const lower = text.toLowerCase();
+            if (
+                lower.includes("?") ||
+                lower.startsWith("quanto") ||
+                lower.startsWith("para onde") ||
+                lower.startsWith("como est") ||
+                lower.startsWith("qual")
+            ) {
+                answerNaturalQuestion(text);
+                return;
+            }
+
+            if (state.settings.webhookUrl) {
+                try {
+                    const res = await fetch(state.settings.webhookUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            mensagem: text,
+                            cartao_padrao: state.settings.favoriteCard,
+                            categorias: state.categories.map(c => c.name)
+                        })
+                    });
+                    if (res.ok) showToast("✅ Enviado ao n8n!");
+                } catch (err) {
+                    showToast("⚠️ n8n offline: salvando localmente!", true);
+                }
+            }
+
+            const amountMatch = text.match(/(\d+(?:[.,]\d{1,2})?)/);
+            if (!amountMatch) {
+                showToast("🤔 Não encontrei o valor! Ex: Almoço R$ 45 no crédito", true);
+                return;
+            }
+
+            const amount = parseFloat(amountMatch[1].replace(",", "."));
+            const isIncome = /(recebi|salário|salario|freelance|pix recebido|entrada|ganhei)/i.test(text);
+            const type = isIncome ? "RECEITA" : "DESPESA";
+
+            let category = isIncome ? "Receitas" : "Alimentação";
+            if (!isIncome) {
+                if (/(gato|gatos|ração|racao|pet|cobasi|areia|vet)/i.test(text)) category = "Ração & Gatos";
+                else if (/(mercado|supermercado|feira|hortifruti|açougue)/i.test(text)) category = "Mercado";
+                else if (/(aluguel|luz|água|agua|internet|condomínio|condominio|conta)/i.test(text)) category = "Contas Fixas";
+                else if (/(cinema|show|viagem|netflix|spotify|lazer|jogo)/i.test(text)) category = "Lazer";
+                else if (/(uber|99|gasolina|posto|ônibus|onibus|estacionamento)/i.test(text)) category = "Transporte";
+                else if (/(almoço|almoco|jantar|lanche|café|cafe|ifood|pizza|hambúrguer|restaurante)/i.test(text)) category = "Alimentação";
+                else {
+                    const customCat = state.categories.find(c => lower.includes(c.name.toLowerCase()));
+                    if (customCat) category = customCat.name;
+                }
+            }
+
+            let payment = "Pix";
+            if (/cr[eé]dito/i.test(text)) {
+                const specificCard = text.match(/cr[eé]dito\s+(?:do|da|no)\s+([a-zA-ZÀ-ú]+)/i);
+                payment = specificCard ? `Crédito (${specificCard[1]})` : `Crédito (${state.settings.favoriteCard})`;
+            } else if (/d[eé]bito/i.test(text)) {
+                payment = "Débito";
+            } else if (/dinheiro/i.test(text)) {
+                payment = "Dinheiro";
+            }
+
+            const who = /samily/i.test(text) ? "Samily" : /casal/i.test(text) ? "Casal" : "Eu";
+            const cleanDesc = text
+                .replace(/r\$\s*/gi, "")
+                .replace(amountMatch[0], "")
+                .replace(/\b(no|na|do|da|em)\s+(cr[eé]dito|d[eé]bito|pix|dinheiro)\b/gi, "")
+                .replace(/\s+/g, " ")
+                .trim();
+
+            const today = new Date().toISOString().slice(0, 10);
+            addTransaction({
+                date: today,
+                type,
+                category,
+                desc: cleanDesc ? cleanDesc.charAt(0).toUpperCase() + cleanDesc.slice(1) : category,
+                who,
+                payment,
+                amount
+            });
+
+            inputEl.value = "";
+        }
+
+        function answerNaturalQuestion(question) {
+            const box = document.getElementById("aiQueryAnswer");
+            const title = document.getElementById("aiQueryTitle");
+            const textEl = document.getElementById("aiQueryText");
+            const barsEl = document.getElementById("aiQueryBars");
+
+            const txs = getFilteredByMonth().filter(t => t.type === "DESPESA");
+            const lower = question.toLowerCase();
+            const totalExpenses = txs.reduce((acc, t) => acc + toCents(t.amount), 0) / 100;
+
+            const mentionedCat = state.categories.find(c =>
+                lower.includes(c.name.toLowerCase()) ||
+                (c.name === "Ração & Gatos" && /(gato|pet|ração|racao)/i.test(lower))
+            );
+
+            barsEl.innerHTML = "";
+
+            if (mentionedCat) {
+                const catTotal = txs
+                    .filter(t => t.category === mentionedCat.name)
+                    .reduce((acc, t) => acc + toCents(t.amount), 0) / 100;
+                const pct = mentionedCat.limit > 0 ? Math.round((catTotal / mentionedCat.limit) * 100) : 0;
+
+                title.textContent = `${mentionedCat.emoji} Consulta: ${mentionedCat.name}`;
+                textEl.textContent = `Vocês gastaram ${formatBRL(catTotal)} em ${mentionedCat.name} neste período${mentionedCat.limit > 0 ? ` (${pct}% do limite de ${formatBRL(mentionedCat.limit)}).` : "."
+                    }`;
+            } else {
+                const byCat = {};
+                txs.forEach(t => { byCat[t.category] = (byCat[t.category] || 0) + toCents(t.amount); });
+                const sorted = Object.entries(byCat).map(([k, v]) => [k, v / 100]).sort((a, b) => b[1] - a[1]);
+
+                title.textContent = "🐾 Raio-X dos gastos do mês";
+                textEl.textContent = sorted.length
+                    ? `Total de saídas até agora: ${formatBRL(totalExpenses)}. A maior fatia está em ${sorted[0][0]} (${formatBRL(sorted[0][1])}).`
+                    : "Ainda não há despesas registradas neste mês.";
+
+                sorted.slice(0, 4).forEach(([catName, val]) => {
+                    const pct = totalExpenses > 0 ? Math.round((val / totalExpenses) * 100) : 0;
+                    const catObj = getCategoryObj(catName);
+                    const row = document.createElement("div");
+                    row.className = "grid grid-cols-[115px_1fr_80px] items-center gap-2 text-xs";
+                    row.innerHTML = `
+            <span class="truncate">${catObj.emoji} ${catName}</span>
+            <div class="h-2.5 bg-white border-[1.5px] border-cocoa rounded-full overflow-hidden">
+              <div class="h-full rounded-full" style="width:${pct}%; background:${catObj.color};"></div>
+            </div>
+            <strong class="text-right">${formatBRL(val)}</strong>
+          `;
+                    barsEl.appendChild(row);
+                });
+            }
+
+            box.classList.remove("hidden");
+        }
+
+        function addTransaction(tx) {
+            const hash = tx.hash || makeHash(tx.date, tx.amount, tx.desc);
+            const newTx = {
+                id: "tx-" + Date.now() + Math.floor(Math.random() * 1000),
+                hash,
+                ...tx,
+                amount: toCents(tx.amount) / 100
+            };
+
+            state.transactions.unshift(newTx);
+            saveState();
+            renderAll();
+
+            if (newTx.type === "DESPESA") {
+                const catObj = getCategoryObj(newTx.category);
+                if (catObj.limit > 0) {
+                    const spent = getFilteredByMonth()
+                        .filter(t => t.type === "DESPESA" && t.category === newTx.category)
+                        .reduce((acc, t) => acc + toCents(t.amount), 0) / 100;
+                    const pct = Math.round((spent / catObj.limit) * 100);
+                    if (pct >= 80) {
+                        showToast(`⚠️ Registrado em ${newTx.category}! Atenção: ${pct}% do limite usado.`, true);
+                        return;
+                    }
+                }
+            }
+
+            showToast(`✅ ${newTx.desc} (${formatBRL(newTx.amount)}) registrado!`);
+        }
+
+        // =========================================================
+        // RENDERIZAÇÃO
+        // =========================================================
+        function renderAll() {
+            document.getElementById("defaultCardName").textContent = state.settings.favoriteCard;
+            renderKPIsAndInsights();
+            renderFilters();
+            renderTransactions();
+            renderCharts();
+            renderPowerBi();
+            populateCategorySelect();
+        }
+
+        function renderKPIsAndInsights() {
+            const txs = getFilteredByMonth();
+            const totalIn = txs.filter(t => t.type === "RECEITA").reduce((a, t) => a + toCents(t.amount), 0) / 100;
+            const totalOut = txs.filter(t => t.type === "DESPESA").reduce((a, t) => a + toCents(t.amount), 0) / 100;
+            const saldo = (toCents(totalIn) - toCents(totalOut)) / 100;
+            const savingsRate = totalIn > 0 ? Math.max(0, Math.round((saldo / totalIn) * 100)) : 0;
+
+            document.getElementById("kpiSaldo").textContent = formatBRL(saldo);
+            document.getElementById("kpiSavingsRate").textContent = `${savingsRate}% poupado`;
+            document.getElementById("kpiEntradas").textContent = formatBRL(totalIn);
+            document.getElementById("kpiSaidas").textContent = formatBRL(totalOut);
+            document.getElementById("kpiTxCount").textContent = `${txs.length} lançamentos`;
+
+            const goal = Number(state.settings.monthlyGoal) || 1500;
+            const goalPct = goal > 0 ? Math.min(100, Math.max(0, Math.round((saldo / goal) * 100))) : 0;
+            document.getElementById("kpiMetaTitle").textContent = `${goalPct}% da meta`;
+            document.getElementById("kpiMetaBar").style.width = `${goalPct}%`;
+            document.getElementById("kpiMetaLabel").textContent = `Objetivo: ${formatBRL(goal)}/mês`;
+            document.getElementById("kpiHealthTag").textContent =
+                savingsRate >= 25 ? "Saúde: Ótima 💚" : savingsRate >= 10 ? "Saúde: Boa 💛" : "Saúde: Atenção 🧡";
+
+            const metersEl = document.getElementById("budgetMeters");
+            metersEl.innerHTML = "";
+            const alerts = [];
+
+            state.categories.filter(c => c.limit > 0).forEach(cat => {
+                const spent = txs
+                    .filter(t => t.type === "DESPESA" && t.category === cat.name)
+                    .reduce((a, t) => a + toCents(t.amount), 0) / 100;
+                const pct = Math.round((spent / cat.limit) * 100);
+                if (pct >= 80) alerts.push({ name: cat.name, pct });
+
+                const fillWidth = Math.min(100, pct);
+                const barColor = pct >= 100 ? "#F28B82" : pct >= 80 ? "#FFD54F" : cat.color;
+
+                const item = document.createElement("div");
+                item.className = "flex flex-col gap-1";
+                item.innerHTML = `
+          <div class="flex justify-between text-xs font-bold">
+            <span>${cat.emoji} ${cat.name}</span>
+            <span>${formatBRL(spent)} / ${formatBRL(cat.limit)} (${pct}%)</span>
+          </div>
+          <div class="h-2.5 bg-paper border-[1.5px] border-cocoa rounded-full overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300" style="width:${fillWidth}%; background:${barColor};"></div>
+          </div>
+        `;
+                metersEl.appendChild(item);
+            });
+
+            const badge = document.getElementById("healthBadge");
+            const summary = document.getElementById("aiSummaryText");
+
+            if (alerts.length > 0) {
+                badge.className = "inline-flex items-center gap-1.5 bg-red-50 text-red-800 border-[1.5px] border-red-800 rounded-full px-3 py-1 font-display text-xs";
+                badge.textContent = `⚠️ ${alerts.length} alerta(s) de limite`;
+                const topAlert = alerts.sort((a, b) => b.pct - a.pct)[0];
+                summary.innerHTML = `Oi, casal! 🐾 Até agora vocês registraram <strong>${formatBRL(totalOut)}</strong> em despesas e mantêm <strong>${formatBRL(saldo)}</strong> de saldo livre. Fiquem de olho em <strong>${topAlert.name}</strong>, que já atingiu <strong>${topAlert.pct}%</strong> do orçamento mensal.`;
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 bg-pastelmintlight text-green-900 border-[1.5px] border-green-900 rounded-full px-3 py-1 font-display text-xs";
+                badge.textContent = "✨ Orçamento saudável";
+                summary.innerHTML = `Tudo lindo por aqui! 🐾 Vocês estão poupando cerca de <strong>${savingsRate}%</strong> da renda do mês (<strong>${formatBRL(saldo)}</strong> livres). Nenhuma categoria estourou o limite planejado.`;
+            }
+        }
+
+        function renderFilters() {
+            const container = document.getElementById("categoryFilters");
+            container.innerHTML = "";
+
+            const pills = [{ name: "Todos", label: "✨ Todos" }, ...state.categories.map(c => ({ name: c.name, label: `${c.emoji} ${c.name}` }))];
+            pills.forEach(p => {
+                const isActive = activeFilter === p.name;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = `font-display text-xs sm:text-sm border-2 border-cocoa rounded-full px-3.5 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition active:scale-95 ${isActive ? "bg-pastelpink shadow-[2px_2px_0_rgba(74,62,61,0.2)]" : "bg-white hover:bg-paper"
+                    }`;
+                btn.textContent = p.label;
+                btn.onclick = () => { activeFilter = p.name; renderFilters(); renderTransactions(); };
+                container.appendChild(btn);
+            });
+        }
+
+        function renderTransactions() {
+            const listEl = document.getElementById("txList");
+            listEl.innerHTML = "";
+
+            const txs = getFilteredByMonth().filter(t => activeFilter === "Todos" ? true : t.category === activeFilter);
+
+            if (txs.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-7 text-cocoasoft font-semibold text-sm">🐾 Nenhum lançamento nesta categoria ainda.</div>`;
+                return;
+            }
+
+            txs.forEach(tx => {
+                const catObj = getCategoryObj(tx.category);
+                const formattedDate = tx.date.split("-").reverse().slice(0, 2).join("/");
+                const isOut = tx.type === "DESPESA";
+
+                const row = document.createElement("div");
+                row.className = "grid grid-cols-[auto_1fr_auto] items-center gap-3 bg-cardwarm border-[1.5px] border-cocoa rounded-2xl p-3 hover:bg-white hover:-translate-y-0.5 transition";
+                row.innerHTML = `
+          <div class="w-11 h-11 rounded-2xl border-2 border-cocoa flex items-center justify-center text-xl shrink-0" style="background:${catObj.color};">${catObj.emoji}</div>
+          <div class="min-w-0">
+            <div class="font-display text-sm sm:text-base text-cocoa truncate">${tx.desc}</div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs font-bold text-cocoasoft">
+              <span data-edit-cat="${tx.id}" title="Clique para trocar a categoria" class="inline-flex items-center px-2.5 py-0.5 rounded-full border-[1.5px] border-cocoa text-[11px] text-cocoa cursor-pointer" style="background:${catObj.color};">
+                ${tx.category}
+              </span>
+              <span>📅 ${formattedDate}</span>
+              <span>👤 ${tx.who}</span>
+              <span class="hidden sm:inline">💳 ${tx.payment}</span>
+            </div>
+          </div>
+          <div class="text-right flex flex-col items-end gap-0.5">
+            <span class="font-display text-sm sm:text-base font-semibold whitespace-nowrap ${isOut ? "text-red-700" : "text-green-700"}">
+              ${isOut ? "-" : "+"} ${formatBRL(tx.amount)}
+            </span>
+            <button type="button" data-del="${tx.id}" class="text-[11px] font-bold text-cocoamuted hover:text-red-700 hover:bg-red-50 px-1.5 py-0.5 rounded-md">excluir</button>
+          </div>
+        `;
+                listEl.appendChild(row);
+            });
+
+            listEl.querySelectorAll("[data-del]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const id = btn.getAttribute("data-del");
+                    state.transactions = state.transactions.filter(t => t.id !== id);
+                    saveState();
+                    renderAll();
+                    showToast("🗑️ Lançamento removido.");
+                });
+            });
+
+            listEl.querySelectorAll("[data-edit-cat]").forEach(badge => {
+                badge.addEventListener("click", () => {
+                    const id = badge.getAttribute("data-edit-cat");
+                    const tx = state.transactions.find(t => t.id === id);
+                    if (!tx) return;
+                    const catNames = state.categories.map(c => c.name);
+                    tx.category = catNames[(catNames.indexOf(tx.category) + 1) % catNames.length];
+                    saveState();
+                    renderAll();
+                    showToast(`🏷️ Categoria alterada para ${tx.category}!`);
+                });
+            });
+        }
+
+        function renderCharts() {
+            const txs = getFilteredByMonth().filter(t => t.type === "DESPESA");
+            const totals = {};
+            txs.forEach(t => { totals[t.category] = (totals[t.category] || 0) + toCents(t.amount); });
+
+            const labels = Object.keys(totals);
+            const dataValues = labels.map(l => totals[l] / 100);
+            const colors = labels.map(l => getCategoryObj(l).color);
+
+            if (barChartInstance) barChartInstance.destroy();
+            if (donutChartInstance) donutChartInstance.destroy();
+
+            const commonFont = { family: "Quicksand, sans-serif", weight: "700" };
+
+            barChartInstance = new Chart(document.getElementById("barChart").getContext("2d"), {
+                type: "bar",
+                data: {
+                    labels: labels.length ? labels : ["Sem gastos"],
+                    datasets: [{
+                        label: "Gasto (R$)",
+                        data: dataValues.length ? dataValues : [0],
+                        backgroundColor: colors.length ? colors : ["#D6E6F2"],
+                        borderColor: "#4A3E3D",
+                        borderWidth: 2,
+                        borderRadius: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: "rgba(74, 62, 61, 0.1)" }, ticks: { color: "#4A3E3D", font: commonFont } },
+                        x: { grid: { display: false }, ticks: { color: "#4A3E3D", font: commonFont } }
+                    }
+                }
+            });
+
+            donutChartInstance = new Chart(document.getElementById("donutChart").getContext("2d"), {
+                type: "doughnut",
+                data: {
+                    labels: labels.length ? labels : ["Sem gastos"],
+                    datasets: [{
+                        data: dataValues.length ? dataValues : [1],
+                        backgroundColor: colors.length ? colors : ["#FAF3E0"],
+                        borderColor: "#4A3E3D",
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: "58%",
+                    plugins: {
+                        legend: { position: "bottom", labels: { color: "#4A3E3D", font: commonFont, boxWidth: 14, padding: 10 } }
+                    }
+                }
+            });
+        }
+
+        function renderPowerBi() {
+            const container = document.getElementById("powerBiContainer");
+            const urlInput = document.getElementById("powerBiUrlInput");
+            urlInput.value = state.settings.powerBiUrl || "";
+            if (state.settings.powerBiUrl) {
+                container.innerHTML = `<iframe title="Power BI Financeiro" src="${state.settings.powerBiUrl}" class="w-full h-[440px] border-0 rounded-xl" allowfullscreen="true"></iframe>`;
+            }
+        }
+
+        function populateCategorySelect() {
+            const select = document.getElementById("txCategoria");
+            select.innerHTML = "";
+            state.categories.forEach(cat => {
+                const opt = document.createElement("option");
+                opt.value = cat.name;
+                opt.textContent = `${cat.emoji} ${cat.name}`;
+                select.appendChild(opt);
+            });
+        }
+
+        // =========================================================
+        // IMPORTAÇÃO OFX / CSV COM DEDUPLICAÇÃO
+        // =========================================================
+        function handleStatementImport() {
+            const file = document.getElementById("statementFile").files[0];
+            if (!file) {
+                showToast("📄 Selecione um arquivo .OFX ou .CSV primeiro!", true);
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                const content = reader.result;
+                const existingHashes = new Set(state.transactions.map(t => t.hash));
+                let imported = 0, skipped = 0;
+
+                if (file.name.toLowerCase().endsWith(".ofx")) {
+                    const blocks = content.split("<STMTTRN>").slice(1);
+                    blocks.forEach(block => {
+                        const getTag = tag => {
+                            const m = block.match(new RegExp(`<${tag}>([^<\\r\\n]+)`));
+                            return m ? m[1].trim() : "";
+                        };
+                        const fitid = getTag("FITID");
+                        const rawAmt = parseFloat(getTag("TRNAMT").replace(",", ".")) || 0;
+                        const rawDate = getTag("DTPOSTED").slice(0, 8);
+                        const date = rawDate.length === 8
+                            ? `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`
+                            : new Date().toISOString().slice(0, 10);
+                        const desc = getTag("MEMO") || getTag("NAME") || "Transação Bancária";
+                        const hash = fitid || makeHash(date, Math.abs(rawAmt), desc);
+
+                        if (existingHashes.has(hash)) { skipped++; return; }
+                        existingHashes.add(hash);
+                        state.transactions.unshift({
+                            id: "ofx-" + Date.now() + Math.random(),
+                            hash, date,
+                            type: rawAmt < 0 ? "DESPESA" : "RECEITA",
+                            category: rawAmt < 0 ? "Mercado" : "Receitas",
+                            desc, who: "Casal", payment: "Extrato Bancário", amount: Math.abs(rawAmt)
+                        });
+                        imported++;
+                    });
+                } else {
+                    const lines = content.split(/\r?\n/).filter(Boolean);
+                    lines.forEach((line, idx) => {
+                        const parts = line.split(/[;,]/).map(p => p.trim());
+                        if (idx === 0 && isNaN(parseFloat(parts[2]))) return;
+                        if (parts.length < 3) return;
+                        const [date, desc, valStr] = parts;
+                        const rawAmt = parseFloat(valStr.replace(",", "."));
+                        if (isNaN(rawAmt)) return;
+                        const hash = makeHash(date, Math.abs(rawAmt), desc);
+                        if (existingHashes.has(hash)) { skipped++; return; }
+                        existingHashes.add(hash);
+                        state.transactions.unshift({
+                            id: "csv-" + Date.now() + Math.random(),
+                            hash,
+                            date: date.includes("-") ? date : new Date().toISOString().slice(0, 10),
+                            type: rawAmt < 0 ? "DESPESA" : "RECEITA",
+                            category: rawAmt < 0 ? "Mercado" : "Receitas",
+                            desc, who: "Casal", payment: "Extrato CSV", amount: Math.abs(rawAmt)
+                        });
+                        imported++;
+                    });
+                }
+
+                saveState();
+                renderAll();
+                closeModal("importModal");
+                showToast(`✅ ${imported} importado(s)! (${skipped} duplicado(s) bloqueado(s))`);
+            };
+            reader.readAsText(file);
+        }
+
+        // =========================================================
+        // VOZ & MODAIS
+        // =========================================================
+        function setupVoiceInput() {
+            const micBtn = document.getElementById("micBtn");
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+            micBtn.addEventListener("click", () => {
+                if (!SpeechRec) {
+                    showToast("🎙️ Seu navegador não suporta voz direta; digite na barra!", true);
+                    return;
+                }
+                const recognition = new SpeechRec();
+                recognition.lang = "pt-BR";
+                micBtn.classList.add("mic-recording");
+                showToast("🎙️ Pode falar seu gasto...");
+
+                recognition.onresult = (event) => {
+                    document.getElementById("smartInput").value = event.results[0][0].transcript;
+                    micBtn.classList.remove("mic-recording");
+                    handleSmartCommand();
+                };
+                recognition.onerror = () => {
+                    micBtn.classList.remove("mic-recording");
+                    showToast("⚠️ Não consegui ouvir, tente novamente.", true);
+                };
+                recognition.onend = () => micBtn.classList.remove("mic-recording");
+                recognition.start();
+            });
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove("hidden");
+            el.classList.add("flex");
+            el.setAttribute("aria-hidden", "false");
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add("hidden");
+            el.classList.remove("flex");
+            el.setAttribute("aria-hidden", "true");
+        }
+
+        function bindEvents() {
+            document.getElementById("registerAiBtn").addEventListener("click", handleSmartCommand);
+            document.getElementById("smartInput").addEventListener("keydown", e => {
+                if (e.key === "Enter") handleSmartCommand();
+            });
+
+            document.querySelectorAll(".hint-chip").forEach(chip => {
+                chip.addEventListener("click", () => {
+                    document.getElementById("smartInput").value = chip.dataset.example;
+                    handleSmartCommand();
+                });
+            });
+
+            document.getElementById("closeAiAnswer").addEventListener("click", () => {
+                document.getElementById("aiQueryAnswer").classList.add("hidden");
+            });
+
+            document.getElementById("monthSelect").addEventListener("change", renderAll);
+
+            // Abas Gráficos vs Power BI
+            document.querySelectorAll(".tab-pill").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".tab-pill").forEach(b => {
+                        b.classList.remove("bg-pastelyellow", "border-[1.5px]", "border-cocoa", "text-cocoa");
+                        b.classList.add("text-cocoasoft");
+                    });
+                    btn.classList.add("bg-pastelyellow", "border-[1.5px]", "border-cocoa", "text-cocoa");
+                    btn.classList.remove("text-cocoasoft");
+
+                    const isPbi = btn.dataset.tab === "powerbi";
+                    document.getElementById("tabCharts").classList.toggle("hidden", isPbi);
+                    const pbi = document.getElementById("tabPowerbi");
+                    pbi.classList.toggle("hidden", !isPbi);
+                    pbi.classList.toggle("flex", isPbi);
+                });
+            });
+
+            document.getElementById("savePowerBiBtn").addEventListener("click", () => {
+                state.settings.powerBiUrl = document.getElementById("powerBiUrlInput").value.trim();
+                saveState();
+                renderPowerBi();
+                showToast("📈 Link do Power BI salvo!");
+            });
+
+            const openTx = () => {
+                document.getElementById("txData").value = new Date().toISOString().slice(0, 10);
+                openModal("txModal");
+            };
+            document.getElementById("fabNewTx").addEventListener("click", openTx);
+            document.getElementById("openTxModalTopBtn").addEventListener("click", openTx);
+            document.getElementById("openNewCategoryBtn").addEventListener("click", () => openModal("catModal"));
+            document.getElementById("openImportBtn").addEventListener("click", () => openModal("importModal"));
+
+            const openSettings = () => {
+                document.getElementById("setFavoriteCard").value = state.settings.favoriteCard;
+                document.getElementById("setMonthlyGoal").value = state.settings.monthlyGoal;
+                document.getElementById("setWebhook").value = state.settings.webhookUrl || "";
+                openModal("settingsModal");
+            };
+            document.getElementById("openSettingsBtn").addEventListener("click", openSettings);
+            document.getElementById("cardBadgeBtn").addEventListener("click", openSettings);
+
+            document.querySelectorAll(".close-modal").forEach(btn => {
+                btn.addEventListener("click", () => closeModal(btn.dataset.close));
+            });
+            document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
+                backdrop.addEventListener("click", e => {
+                    if (e.target === backdrop) closeModal(backdrop.id);
+                });
+            });
+
+            document.getElementById("typeDespesaBtn").addEventListener("click", () => {
+                document.getElementById("txType").value = "DESPESA";
+                document.getElementById("typeDespesaBtn").classList.replace("bg-paper", "bg-pastelpink");
+                document.getElementById("typeReceitaBtn").classList.replace("bg-pastelmint", "bg-paper");
+            });
+            document.getElementById("typeReceitaBtn").addEventListener("click", () => {
+                document.getElementById("txType").value = "RECEITA";
+                document.getElementById("typeReceitaBtn").classList.replace("bg-paper", "bg-pastelmint");
+                document.getElementById("typeDespesaBtn").classList.replace("bg-pastelpink", "bg-paper");
+            });
+
+            document.getElementById("txForm").addEventListener("submit", e => {
+                e.preventDefault();
+                const paymentRaw = document.getElementById("txPagamento").value;
+                const payment = paymentRaw.includes("Cartão Padrão")
+                    ? `Crédito (${state.settings.favoriteCard})`
+                    : paymentRaw;
+
+                addTransaction({
+                    date: document.getElementById("txData").value,
+                    type: document.getElementById("txType").value,
+                    category: document.getElementById("txCategoria").value,
+                    desc: document.getElementById("txDesc").value.trim(),
+                    who: document.getElementById("txQuem").value,
+                    payment,
+                    amount: parseFloat(document.getElementById("txValor").value)
+                });
+
+                e.target.reset();
+                closeModal("txModal");
+            });
+
+            document.getElementById("catForm").addEventListener("submit", e => {
+                e.preventDefault();
+                const name = document.getElementById("catName").value.trim();
+                if (state.categories.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+                    showToast("⚠️ Essa categoria já existe!", true);
+                    return;
+                }
+                state.categories.push({
+                    name,
+                    emoji: document.getElementById("catEmoji").value.trim() || "🐾",
+                    limit: parseFloat(document.getElementById("catLimit").value) || 0,
+                    color: document.getElementById("catColor").value
+                });
+                saveState();
+                renderAll();
+                e.target.reset();
+                closeModal("catModal");
+                showToast(`🏷️ Categoria "${name}" criada!`);
+            });
+
+            document.getElementById("settingsForm").addEventListener("submit", e => {
+                e.preventDefault();
+                state.settings.favoriteCard = document.getElementById("setFavoriteCard").value.trim() || "Nubank";
+                state.settings.monthlyGoal = parseFloat(document.getElementById("setMonthlyGoal").value) || 1500;
+                state.settings.webhookUrl = document.getElementById("setWebhook").value.trim();
+                saveState();
+                renderAll();
+                closeModal("settingsModal");
+                showToast("⚙️ Configurações atualizadas!");
+            });
+
+            document.getElementById("resetDemoBtn").addEventListener("click", () => {
+                state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+                saveState();
+                renderAll();
+                closeModal("settingsModal");
+                showToast("↺ Dados de exemplo restaurados!");
+            });
+
+            document.getElementById("processImportBtn").addEventListener("click", handleStatementImport);
+        }
+
+        bindEvents();
+        setupVoiceInput();
+        renderAll();
+    </script>
+</body>
+
+</html>

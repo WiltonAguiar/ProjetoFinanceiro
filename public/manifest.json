@@ -1,0 +1,20 @@
+{
+  "name": "Nosso Controle Financeiro • Casal & Pets 🐾",
+  "short_name": "Casal & Pets",
+  "description": "Controle financeiro artesanal e inteligente para Eu & Samily, cartões por pessoa e metas do casal.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF3E0",
+  "theme_color": "#F8BBD0",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
