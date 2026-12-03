@@ -1,17 +1,23 @@
 // ============================================================================
 // ROUTE HANDLER: POST /api/ai/command
-// Recebe texto (JSON) ou gravação de áudio real (FormData), interpreta via
-// Gemini Structured Output e executa matemática/gravação determinística em TS!
+// Recebe texto (JSON) ou áudio (FormData) + `manualOverrides` opcionais.
+// Prioridade absoluta para seleções manuais, suporte a `CREATE_CATEGORY` e Vales/Flash!
 // ============================================================================
 
 import { NextResponse } from 'next/server';
+import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { aiProvider } from '@/lib/ai/gemini.provider';
-import { getCurrentYearMonth, getTodayISO } from '@/lib/domain/billing';
+import {
+  addMonthsToYearMonth,
+  getCurrentYearMonth,
+  getTodayISO,
+} from '@/lib/domain/billing';
 import { formatBRL, splitCents, toCents } from '@/lib/domain/money';
 import { buildRecurringChecklist } from '@/lib/domain/recurring';
 import { matchCategoryByRules, normalizeText } from '@/lib/domain/rules';
 import {
+  calculateBenefitBalances,
   computeCardAndPersonInvoices,
   computeCategoryBreakdown,
 } from '@/lib/domain/summary';
@@ -20,7 +26,10 @@ import {
   getProfileAndHouseholdRepo,
   getSessionUser,
 } from '@/lib/repositories/profile.repo';
-import { listCategoriesRepo } from '@/lib/repositories/categories.repo';
+import {
+  createCategoryRepo,
+  listCategoriesRepo,
+} from '@/lib/repositories/categories.repo';
 import { listCardsRepo } from '@/lib/repositories/cards.repo';
 import {
   findOrCreatePersonByNameRepo,
@@ -41,6 +50,7 @@ import {
 } from '@/lib/repositories/goals.repo';
 import type {
   DashboardViewTab,
+  ManualCommandOverrides,
   SmartCommandMiniBar,
   SmartCommandResponse,
   SplitType,
@@ -62,6 +72,7 @@ export async function POST(request: Request) {
     let audioMimeType: string | undefined;
     let activeView: DashboardViewTab = 'PERSONAL';
     let selectedMonth: string = getCurrentYearMonth();
+    let manualOverrides: ManualCommandOverrides = {};
 
     const contentType = request.headers.get('content-type') || '';
 
@@ -71,9 +82,17 @@ export async function POST(request: Request) {
       const mimeField = form.get('mimeType');
       const viewField = form.get('activeView');
       const monthField = form.get('selectedMonth');
+      const overridesField = form.get('manualOverrides');
 
       if (viewField) activeView = String(viewField) as DashboardViewTab;
       if (monthField) selectedMonth = String(monthField);
+      if (overridesField) {
+        try {
+          manualOverrides = JSON.parse(String(overridesField)) as ManualCommandOverrides;
+        } catch {
+          manualOverrides = {};
+        }
+      }
 
       if (audioFile && audioFile instanceof Blob) {
         const arrayBuf = await audioFile.arrayBuffer();
@@ -86,10 +105,12 @@ export async function POST(request: Request) {
         text?: string;
         activeView?: DashboardViewTab;
         selectedMonth?: string;
+        manualOverrides?: ManualCommandOverrides;
       };
       textInput = body.text?.trim();
       if (body.activeView) activeView = body.activeView;
       if (body.selectedMonth) selectedMonth = body.selectedMonth;
+      if (body.manualOverrides) manualOverrides = body.manualOverrides;
     }
 
     const { profile, household } = await getProfileAndHouseholdRepo(
@@ -98,7 +119,7 @@ export async function POST(request: Request) {
       supabase
     );
 
-    const [categories, cards, people, recurringItems, goalsData, monthTransactions] =
+    const [categories, cards, people, recurringItems, goalsData, rangeTransactions] =
       await Promise.all([
         listCategoriesRepo(household.id, supabase),
         listCardsRepo(household.id, supabase),
@@ -108,17 +129,23 @@ export async function POST(request: Request) {
         listTransactionsRangeRepo(
           {
             householdId: household.id,
-            fromMonth: selectedMonth,
+            fromMonth: addMonthsToYearMonth(selectedMonth, -3),
             toMonth: selectedMonth,
           },
           supabase
         ),
       ]);
 
+    const monthTransactions = rangeTransactions.filter(
+      (t) => t.billing_month === selectedMonth
+    );
+
     const myPerson =
       people.find((p) => p.linked_user_id === profile.user_id) ?? null;
     const favoriteCard =
       cards.find((c) => c.id === profile.favorite_card_id) ?? cards[0] ?? null;
+    const userBenefits = profile.benefits ?? [];
+    const benefitNames = userBenefits.map((b) => b.name).filter(Boolean);
 
     const checklist = buildRecurringChecklist({
       recurringItems,
@@ -132,7 +159,7 @@ export async function POST(request: Request) {
 
     const pendingRecurring = checklist.filter((c) => c.status !== 'PAID');
 
-    // 1. Chama o provedor de IA (apenas listas compactas no prompt!)
+    // 1. Chama o provedor de IA
     const parsed = await aiProvider.interpretCommand({
       text: textInput,
       audioBase64,
@@ -148,6 +175,7 @@ export async function POST(request: Request) {
           keywords: c.keywords ?? [],
         })),
         cards: cards.map((c) => c.name),
+        benefitNames,
         people: people.map((p) => ({ name: p.name, isExternal: p.is_external })),
         pendingRecurringNames: pendingRecurring.map((r) => r.item.description),
         goalNames: goalsData.goals.map((g) => g.name),
@@ -158,7 +186,45 @@ export async function POST(request: Request) {
     // PÓS-PROCESSAMENTO DETERMINÍSTICO EM TYPESCRIPT (CENTAVOS INTEIROS)
     // ========================================================================
 
-    // INTENÇÃO 1: CRIAR TRANSAÇÕES (1 OU VÁRIAS NA MESMA FRASE)
+    // INTENÇÃO NOVA (BLOCO 5.3): CRIAR CATEGORIA POR VOZ / TEXTO
+    if (parsed.intent === 'CREATE_CATEGORY' && parsed.category_to_create) {
+      const catReq = parsed.category_to_create;
+      const scope = manualOverrides.scope ?? catReq.scope ?? 'SHARED';
+      const limitCents = catReq.monthly_limit_reais
+        ? toCents(catReq.monthly_limit_reais)
+        : 0;
+      const palette = APP_CONFIG.defaults.pastelPalette;
+      const randomColor =
+        palette[categories.length % palette.length]?.hex ?? '#F8BBD0';
+
+      const created = await createCategoryRepo(
+        {
+          household_id: household.id,
+          owner_id: scope === 'PERSONAL' ? profile.user_id : null,
+          scope,
+          name: catReq.name,
+          emoji: catReq.emoji || '🏷️',
+          monthly_limit_cents: limitCents,
+          color: randomColor,
+          keywords: catReq.keywords ?? [catReq.name.toLowerCase()],
+        },
+        supabase
+      );
+
+      return NextResponse.json({
+        ok: true,
+        intent: 'CREATE_CATEGORY',
+        transcript: parsed.transcript,
+        title: `Categoria ${created.emoji} ${created.name} criada!`,
+        message: `Adicionei a categoria ${
+          created.scope === 'SHARED' ? 'compartilhada' : 'pessoal'
+        } "${created.name}"${
+          limitCents > 0 ? ` com limite mensal de ${formatBRL(limitCents)}` : ''
+        }.`,
+      } satisfies SmartCommandResponse);
+    }
+
+    // INTENÇÃO 1: CRIAR TRANSAÇÕES (COM PRIORIDADE ABSOLUTA PARA `manualOverrides`!)
     if (parsed.intent === 'CREATE_TRANSACTIONS') {
       const items = parsed.transactions ?? [];
       if (items.length === 0) {
@@ -174,33 +240,79 @@ export async function POST(request: Request) {
         const amountCents = toCents(txItem.amount_reais);
         if (amountCents <= 0) continue;
 
-        // Detecta cartão mencionado ou cartão favorito se forma de pagamento for crédito
-        const normCardName = txItem.card_name ? normalizeText(txItem.card_name) : '';
-        const matchedCard = normCardName
-          ? cards.find((c) => normalizeText(c.name).includes(normCardName)) ??
-            favoriteCard
-          : /credito|crédito|cartao|cartão/i.test(txItem.payment_method ?? '') ||
-            (txItem.installment_total && txItem.installment_total > 1)
-          ? favoriteCard
+        // 1.1 Resolução de Cartão / Pagamento / Vale (Override manual > Vale detectado > Cartão IA)
+        const mentionedBenefit = userBenefits.find((b) => {
+          const normB = normalizeText(b.name);
+          return (
+            (txItem.payment_method &&
+              normalizeText(txItem.payment_method).includes(normB)) ||
+            (txItem.card_name && normalizeText(txItem.card_name).includes(normB)) ||
+            normalizeText(parsed.transcript).includes(normB)
+          );
+        });
+
+        let matchedCard = null;
+        let finalPaymentMethod = txItem.payment_method || 'Pix';
+
+        if (manualOverrides.cardId !== undefined) {
+          matchedCard = manualOverrides.cardId
+            ? cards.find((c) => c.id === manualOverrides.cardId) ?? null
+            : null;
+          finalPaymentMethod = matchedCard
+            ? 'Crédito'
+            : manualOverrides.paymentMethod || 'Pix';
+        } else if (manualOverrides.paymentMethod) {
+          matchedCard = null;
+          finalPaymentMethod = manualOverrides.paymentMethod;
+        } else if (mentionedBenefit) {
+          matchedCard = null;
+          finalPaymentMethod = mentionedBenefit.name;
+        } else {
+          const normCardName = txItem.card_name
+            ? normalizeText(txItem.card_name)
+            : '';
+          matchedCard = normCardName
+            ? cards.find((c) => normalizeText(c.name).includes(normCardName)) ??
+              favoriteCard
+            : /credito|crédito|cartao|cartão/i.test(txItem.payment_method ?? '') ||
+              (txItem.installment_total && txItem.installment_total > 1)
+            ? favoriteCard
+            : null;
+          finalPaymentMethod = matchedCard
+            ? 'Crédito'
+            : txItem.payment_method || 'Pix';
+        }
+
+        // 1.2 Resolução de Escopo e Divisão (Override manual > IA)
+        const hasManualPeople =
+          Boolean(manualOverrides.scope) ||
+          Boolean(manualOverrides.personIds && manualOverrides.personIds.length > 0);
+
+        const scope = hasManualPeople
+          ? manualOverrides.scope ?? 'SHARED'
+          : txItem.assigned_people && txItem.assigned_people.length > 0
+          ? 'SHARED'
+          : txItem.scope;
+
+        // 1.3 Resolução de Categoria (Override manual trava `category_locked = true`!)
+        const manualCategoryObj = manualOverrides.categoryId
+          ? categories.find((c) => c.id === manualOverrides.categoryId) ?? null
           : null;
 
-        const scope =
-          txItem.assigned_people && txItem.assigned_people.length > 0
-            ? 'SHARED'
-            : txItem.scope;
-
-        const matchedCat = matchCategoryByRules({
-          description: txItem.description,
-          suggestedCategoryName: txItem.category_name,
-          type: txItem.type,
-          scope,
-          categories,
-        });
+        const matchedCat =
+          manualCategoryObj ??
+          matchCategoryByRules({
+            description: txItem.description,
+            suggestedCategoryName: txItem.category_name,
+            type: txItem.type,
+            scope,
+            categories,
+          });
 
         let splitMode: SplitType =
           scope === 'PERSONAL'
             ? 'SINGLE_PERSON'
-            : txItem.split_mode ?? 'EQUAL';
+            : manualOverrides.splitMode ?? txItem.split_mode ?? 'EQUAL';
 
         let splits: Array<{
           person_id: string;
@@ -209,7 +321,39 @@ export async function POST(request: Request) {
         }> = [];
 
         if (scope === 'SHARED') {
-          if (txItem.assigned_people && txItem.assigned_people.length > 0) {
+          if (
+            hasManualPeople &&
+            manualOverrides.personIds &&
+            manualOverrides.personIds.length > 0
+          ) {
+            const pIds = manualOverrides.personIds;
+            if (pIds.length === 1) {
+              splitMode = 'SINGLE_PERSON';
+              splits = splitCents(amountCents, 'SINGLE_PERSON', [
+                { person_id: pIds[0] },
+              ]);
+            } else if (
+              manualOverrides.splitMode === 'EXACT' &&
+              manualOverrides.exactSharesCents
+            ) {
+              splitMode = 'EXACT';
+              splits = splitCents(
+                amountCents,
+                'EXACT',
+                pIds.map((id) => ({
+                  person_id: id,
+                  exact_cents: manualOverrides.exactSharesCents?.[id] ?? 0,
+                }))
+              );
+            } else {
+              splitMode = 'EQUAL';
+              splits = splitCents(
+                amountCents,
+                'EQUAL',
+                pIds.map((id) => ({ person_id: id }))
+              );
+            }
+          } else if (txItem.assigned_people && txItem.assigned_people.length > 0) {
             const resolvedPeople = [];
             for (const ap of txItem.assigned_people) {
               const person = await findOrCreatePersonByNameRepo(
@@ -234,11 +378,22 @@ export async function POST(request: Request) {
             splits = splitCents(amountCents, splitMode, resolvedPeople);
           } else {
             const coupleInternal = people.filter((p) => !p.is_external);
-            splits = splitCents(
-              amountCents,
-              'EQUAL',
-              coupleInternal.map((p) => ({ person_id: p.id }))
-            );
+            splits =
+              coupleInternal.length >= 2
+                ? splitCents(
+                    amountCents,
+                    'EQUAL',
+                    coupleInternal.map((p) => ({ person_id: p.id }))
+                  )
+                : coupleInternal.length === 1
+                ? [
+                    {
+                      person_id: coupleInternal[0].id,
+                      share_cents: Math.round(amountCents / 2),
+                      is_settled: false,
+                    },
+                  ]
+                : [];
           }
         }
 
@@ -253,12 +408,11 @@ export async function POST(request: Request) {
             date: txItem.date || getTodayISO(),
             type: txItem.type,
             category_id: matchedCat?.id ?? null,
+            category_locked: Boolean(manualCategoryObj),
             description: txItem.description,
             amount_cents: amountCents,
-            installment_total: txItem.installment_total ?? 1,
-            payment_method: matchedCard
-              ? 'Crédito'
-              : txItem.payment_method || 'Pix',
+            installment_total: matchedCard ? txItem.installment_total ?? 1 : 1,
+            payment_method: finalPaymentMethod,
             source: audioBase64 ? 'AI_VOICE' : 'AI_TEXT',
             splits,
           },
@@ -266,12 +420,14 @@ export async function POST(request: Request) {
           supabase
         );
 
+        const viaTag = matchedCard
+          ? `Cartão ${matchedCard.name}`
+          : finalPaymentMethod;
         createdDescriptions.push(
-          `${txItem.description} (${formatBRL(amountCents)})`
+          `${txItem.description} (${formatBRL(amountCents)} • ${viaTag})`
         );
       }
 
-      // Verifica alertas >= 80% do limite
       const refreshedTx = await listTransactionsRangeRepo(
         {
           householdId: household.id,
@@ -295,43 +451,46 @@ export async function POST(request: Request) {
             `⚠️ Registrado! Atenção: ${b.emoji} ${b.name} chegou a ${b.percentOfLimit}% do limite.`
         );
 
-      const response: SmartCommandResponse = {
+      return NextResponse.json({
         ok: true,
         intent: 'CREATE_TRANSACTIONS',
         transcript: parsed.transcript,
         title: `${createdDescriptions.length} lançamento(s) salvo(s)!`,
         message: `Registrei: ${createdDescriptions.join(' • ')}.`,
         warnings,
-      };
-      return NextResponse.json(response);
+      } satisfies SmartCommandResponse);
     }
 
     // INTENÇÃO 2: CRIAR CONTA/RECEITA FIXA MENSAL
     if (parsed.intent === 'CREATE_RECURRING' && parsed.recurring_to_create) {
       const rec = parsed.recurring_to_create;
+      const scope = manualOverrides.scope ?? rec.scope;
       const amountCents = toCents(rec.amount_reais);
-      const matchedCat = matchCategoryByRules({
-        description: rec.description,
-        suggestedCategoryName: rec.category_name,
-        type: rec.type,
-        scope: rec.scope,
-        categories,
-      });
+      const matchedCat = manualOverrides.categoryId
+        ? categories.find((c) => c.id === manualOverrides.categoryId) ?? null
+        : matchCategoryByRules({
+            description: rec.description,
+            suggestedCategoryName: rec.category_name,
+            type: rec.type,
+            scope,
+            categories,
+          });
 
       const created = await createRecurringItemRepo(
         {
           household_id: household.id,
           owner_id: profile.user_id,
-          scope: rec.scope,
+          scope,
           type: rec.type,
           description: rec.description,
           amount_cents: amountCents,
           is_variable_amount: Boolean(rec.is_variable_amount),
           due_day: rec.due_day || 10,
           category_id: matchedCat?.id ?? null,
-          card_id: null,
-          payment_method: rec.payment_method || 'Pix',
-          split_type: rec.scope === 'SHARED' ? 'EQUAL' : 'SINGLE_PERSON',
+          card_id: manualOverrides.cardId ?? null,
+          payment_method:
+            manualOverrides.paymentMethod || rec.payment_method || 'Pix',
+          split_type: scope === 'SHARED' ? 'EQUAL' : 'SINGLE_PERSON',
           default_splits: [],
         },
         supabase
@@ -344,7 +503,9 @@ export async function POST(request: Request) {
         title: 'Conta fixa mensal cadastrada!',
         message: `"${created.description}" (${formatBRL(
           created.amount_cents
-        )} todo dia ${created.due_day}) foi adicionada à sua checklist mensal.`,
+        )} todo dia ${created.due_day}${
+          scope === 'SHARED' ? ' • dividido 50/50 no casal' : ''
+        }) foi adicionada à checklist mensal.`,
       } satisfies SmartCommandResponse);
     }
 
@@ -448,8 +609,60 @@ export async function POST(request: Request) {
       } satisfies SmartCommandResponse);
     }
 
-    // INTENÇÃO 5: RESPONDER PERGUNTA COM DADOS REAIS DO DOMÍNIO
+    // INTENÇÃO 5: RESPONDER PERGUNTAS COM DADOS REAIS DO DOMÍNIO
     const q = parsed.query_filter ?? { topic: 'GENERAL_OVERVIEW' };
+
+    // 5.1 Consulta de Saldo de Vale / Cartão Flash (Bloco 7.3)
+    if (q.topic === 'BENEFIT_BALANCE') {
+      const balances = calculateBenefitBalances({
+        benefits: userBenefits,
+        transactions: rangeTransactions,
+        recurringItems,
+        currentUserId: profile.user_id,
+        currentMonth: selectedMonth,
+      });
+
+      if (balances.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          intent: 'ANSWER_QUERY',
+          transcript: parsed.transcript,
+          title: '🎟️ Carteiras de Benefícios',
+          message:
+            'Você ainda não cadastrou nenhum vale separado (ex: Flash, VA, VR). Abra ⚙️ Configurações -> Editar Salário e Vales para adicionar!',
+        } satisfies SmartCommandResponse);
+      }
+
+      const normTarget = q.target_name ? normalizeText(q.target_name) : '';
+      const targetBal = normTarget
+        ? balances.find((b) =>
+            normalizeText(b.benefit.name).includes(normTarget)
+          ) ?? balances[0]
+        : balances[0];
+
+      const miniBars: SmartCommandMiniBar[] = balances.map((bb) => ({
+        label: `${bb.benefit.name} (livre)`,
+        emoji: bb.benefit.emoji || '⚡',
+        valueCents: Math.max(0, bb.remainingCents),
+        percent: Math.max(0, 100 - bb.usedPercent),
+        color: bb.benefit.color || '#FFD8BE',
+      }));
+
+      return NextResponse.json({
+        ok: true,
+        intent: 'ANSWER_QUERY',
+        transcript: parsed.transcript,
+        title: `${targetBal.benefit.emoji || '⚡'} Saldo em ${
+          targetBal.benefit.name
+        }`,
+        message: `Você ainda tem ${formatBRL(
+          targetBal.remainingCents
+        )} disponíveis no ${targetBal.benefit.name} neste mês (já gastou ${formatBRL(
+          targetBal.spentMonthCents
+        )} de ${formatBRL(targetBal.totalAvailableCents)}).`,
+        miniBars,
+      } satisfies SmartCommandResponse);
+    }
 
     if (q.topic === 'PERSON_CARD_DEBT') {
       const inv = computeCardAndPersonInvoices({
@@ -506,7 +719,12 @@ export async function POST(request: Request) {
     if (q.topic === 'PENDING_RECURRING') {
       const totalPendingCents = pendingRecurring
         .filter((r) => r.item.type === 'DESPESA')
-        .reduce((a, r) => a + r.effectiveAmountCents, 0);
+        .reduce(
+          (a, r) =>
+            a +
+            (activeView === 'PERSONAL' ? r.myShareCents : r.effectiveAmountCents),
+          0
+        );
 
       return NextResponse.json({
         ok: true,
@@ -518,9 +736,9 @@ export async function POST(request: Request) {
             ? 'Todas as contas fixas deste mês já estão pagas e confirmadas! 🎉'
             : `Ainda faltam ${
                 pendingRecurring.length
-              } item(ns) fixo(s) totalizando ${formatBRL(
-                totalPendingCents
-              )}: ${pendingRecurring
+              } item(ns) fixo(s) somando ${formatBRL(totalPendingCents)}${
+                activeView === 'PERSONAL' ? ' na sua parte' : ' no total'
+              }: ${pendingRecurring
                 .map((p) => `${p.item.description} (dia ${p.item.due_day})`)
                 .join(', ')}.`,
       } satisfies SmartCommandResponse);
@@ -570,7 +788,6 @@ export async function POST(request: Request) {
       } satisfies SmartCommandResponse);
     }
 
-    // Visão geral / gastos por categoria
     const breakdown = computeCategoryBreakdown({
       monthTransactions,
       categories,

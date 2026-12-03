@@ -23,6 +23,31 @@ export type DashboardViewTab =
 
 export type ComfortProfile = 'CONSERVATIVE' | 'BALANCED' | 'FOCUSED';
 
+export type BenefitType = 'VA' | 'VR' | 'VT' | 'FLEX' | 'OUTRO';
+
+export interface BenefitWalletItem {
+  id: string;
+  name: string; // Ex: "Flash", "Vale Alimentação", "iFood Benefícios"
+  type: BenefitType;
+  monthly_amount_cents: number;
+  recharge_day: number; // 1..31
+  separate_from_cash: boolean;
+  initial_balance_cents: number;
+  rollover: boolean;
+  emoji?: string;
+  color?: string;
+}
+
+export interface BenefitBalanceSummary {
+  benefit: BenefitWalletItem;
+  initialOrRolloverCents: number;
+  monthRechargeCents: number;
+  totalAvailableCents: number;
+  spentMonthCents: number;
+  remainingCents: number;
+  usedPercent: number;
+}
+
 export interface Household {
   id: string;
   name: string;
@@ -42,6 +67,10 @@ export interface UserProfile {
   monthly_goal_cents: number;
   default_split_percent: number;
   share_capacity_for_goals: boolean;
+  onboarding_completed: boolean;
+  salary_cents: number;
+  salary_payday: number | null;
+  benefits: BenefitWalletItem[];
   payment_methods: string[];
   metadata: Record<string, unknown>;
   updated_at: string;
@@ -90,6 +119,7 @@ export interface Category {
 
 export interface DefaultSplitRule {
   person_id: string;
+  user_id?: string | null;
   percent?: number;
   share_cents?: number;
 }
@@ -208,11 +238,10 @@ export interface InsightsCacheRow {
   updated_at: string;
 }
 
-// Interfaces auxiliares de cálculo de domínio e UI
 export interface SplitInputItem {
   person_id: string;
-  weight?: number; // para PERCENTAGE ou proporções
-  exact_cents?: number; // para EXACT
+  weight?: number;
+  exact_cents?: number;
   is_settled?: boolean;
 }
 
@@ -235,6 +264,7 @@ export interface CreateTransactionInput {
   source?: string;
   dedup_hash?: string | null;
   category_locked?: boolean;
+  metadata?: Record<string, unknown>;
   splits?: Array<{
     person_id: string;
     share_cents: number;
@@ -248,6 +278,12 @@ export interface RecurringChecklistItem {
   matchedTransaction: Transaction | null;
   effectiveAmountCents: number;
   myShareCents: number;
+  myPercent: number;
+  splitsPreview: Array<{
+    personId: string;
+    personName: string;
+    shareCents: number;
+  }>;
   daysUntilDue: number;
 }
 
@@ -263,14 +299,14 @@ export interface CategorySpendItem {
 }
 
 export interface MonthlyEvolutionPoint {
-  month: string; // YYYY-MM
-  label: string; // Ex: Dez/26
+  month: string;
+  label: string;
   incomeCents: number;
   expenseCents: number;
 }
 
 export interface FutureInvoicePoint {
-  month: string; // YYYY-MM
+  month: string;
   label: string;
   myShareCents: number;
   partnerShareCents: number;
@@ -319,6 +355,16 @@ export interface PersonInvoiceSummary {
   }>;
 }
 
+export interface ManualCommandOverrides {
+  cardId?: string | null;
+  paymentMethod?: string | null;
+  categoryId?: string | null;
+  scope?: ScopeType | null;
+  splitMode?: SplitType | null;
+  personIds?: string[];
+  exactSharesCents?: Record<string, number>;
+}
+
 export interface SmartCommandMiniBar {
   label: string;
   emoji: string;
@@ -334,6 +380,7 @@ export interface SmartCommandResponse {
     | 'CREATE_RECURRING'
     | 'CONFIRM_RECURRING'
     | 'GOAL_CONTRIBUTION'
+    | 'CREATE_CATEGORY'
     | 'ANSWER_QUERY';
   transcript: string;
   title: string;

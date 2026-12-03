@@ -1,6 +1,6 @@
 'use client';
 
-// PÁGINA PRINCIPAL: COMPOSIÇÃO LIMPA E MODULAR DOS WIDGETS (< 150 LINHAS)
+// PÁGINA PRINCIPAL: COMPOSIÇÃO LIMPA E MODULAR DOS WIDGETS
 import { useFinanceDashboard } from '@/hooks/useFinanceDashboard';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { FloatingActionButton } from '@/components/layout/FloatingActionButton';
@@ -44,18 +44,10 @@ export default function HomePage() {
             {ctrl.loadError}
           </p>
           <div className="flex gap-2 justify-center">
-            <button
-              type="button"
-              onClick={() => void ctrl.reloadWorkspace()}
-              className="btn-sticker bg-pastelmint px-4 py-2 text-sm"
-            >
+            <button type="button" onClick={() => void ctrl.reloadWorkspace()} className="btn-sticker bg-pastelmint px-4 py-2 text-sm">
               🔄 Tentar novamente
             </button>
-            <button
-              type="button"
-              onClick={() => void ctrl.handleSignOut()}
-              className="btn-sticker bg-white px-4 py-2 text-sm"
-            >
+            <button type="button" onClick={() => void ctrl.handleSignOut()} className="btn-sticker bg-white px-4 py-2 text-sm">
               🔑 Ir para Login
             </button>
           </div>
@@ -101,12 +93,35 @@ export default function HomePage() {
           onOpenSettings={() => ctrl.setActiveModal('SETTINGS')}
           onSignOut={() => void ctrl.handleSignOut()}
         />
+
+        {!ctrl.profile.onboarding_completed && ctrl.onboardingDismissed && (
+          <div className="bg-pastelyellow border-2 border-cocoa rounded-2xl px-4 py-2.5 shadow-card flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-semibold">
+            <span>📒 Configure seu salário, vales (ex: Flash) e fixos iniciais em 1 minuto!</span>
+            <button
+              type="button"
+              onClick={() => ctrl.setActiveModal('ONBOARDING')}
+              className="btn-sticker bg-white px-3.5 py-1 text-xs"
+            >
+              🚀 Concluir planejamento
+            </button>
+          </div>
+        )}
+
         <ViewTabs activeView={ctrl.activeView} onChangeView={ctrl.setActiveView} />
+
         <SmartCommandBar
           activeView={ctrl.activeView}
           selectedMonth={ctrl.selectedMonth}
           favoriteCard={ctrl.favoriteCard}
+          cards={ctrl.cards}
+          categories={ctrl.categories}
+          people={ctrl.people}
+          benefits={ctrl.userBenefits}
+          myPersonId={ctrl.myPerson?.id ?? null}
           onOpenSettings={() => ctrl.setActiveModal('SETTINGS')}
+          onOpenQuickCategory={(scope, onCreated) => ctrl.openQuickCategoryCreator(scope, onCreated)}
+          onOpenQuickPerson={(onCreated) => ctrl.openQuickPersonCreator(onCreated)}
+          onManualCreateTransaction={ctrl.handleCreateTransaction}
           onCommandCompleted={ctrl.reloadWorkspace}
           onToast={ctrl.showToast}
         />
@@ -143,15 +158,20 @@ export default function HomePage() {
               viewScope={ctrl.viewScope}
               personalSummary={ctrl.personalSummary}
               sharedSummary={ctrl.sharedSummary}
+              benefitBalances={ctrl.benefitBalances}
               monthlyGoalCents={monthlyGoalCents}
               pinnedGoalSummary={ctrl.pinnedGoalSummary}
               onOpenGoalsTab={() => ctrl.setActiveView('GOALS')}
+              onOpenOnboarding={() => ctrl.setActiveModal('ONBOARDING')}
             />
             <RecurringBillsCard
+              viewScope={ctrl.viewScope}
               checklist={ctrl.recurringChecklist}
+              people={ctrl.people}
               onConfirmItem={ctrl.handleConfirmRecurring}
+              onEditItem={(item) => { ctrl.setEditingRecurring(item); ctrl.setActiveModal('RECURRING'); }}
               onDeleteItem={ctrl.handleDeleteRecurring}
-              onOpenNewRecurring={() => ctrl.setActiveModal('RECURRING')}
+              onOpenNewRecurring={() => { ctrl.setEditingRecurring(null); ctrl.setActiveModal('RECURRING'); }}
             />
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-7 flex flex-col gap-4">
@@ -176,7 +196,8 @@ export default function HomePage() {
                 <BudgetMetersCard
                   items={ctrl.categoryBreakdown}
                   onSelectCategoryFilter={ctrl.setCategoryFilterId}
-                  onOpenCategoryModal={() => ctrl.setActiveModal('CATEGORY')}
+                  onOpenNewCategory={() => ctrl.openQuickCategoryCreator(ctrl.viewScope)}
+                  onOpenCategoryManager={() => ctrl.setActiveModal('CATEGORY_MANAGER')}
                 />
               </div>
             </section>
@@ -193,6 +214,7 @@ export default function HomePage() {
               categories={ctrl.categories}
               cards={ctrl.cards}
               people={ctrl.people}
+              benefits={ctrl.userBenefits}
               myUserId={ctrl.profile.user_id}
               myPersonId={ctrl.myPerson?.id ?? null}
               activeCategoryFilterId={ctrl.categoryFilterId}

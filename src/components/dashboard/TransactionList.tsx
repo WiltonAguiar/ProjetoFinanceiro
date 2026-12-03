@@ -2,12 +2,17 @@
 
 // ============================================================================
 // LISTA FILTRÁVEL DE LANÇAMENTOS DO MÊS
-// Em "Meu Perfil": mostra gastos pessoais + cota nas compartilhadas sem distorcer!
+// Exibe badge `⚡ Flash` para compras no vale separado e cota exata em `SHARED`!
 // ============================================================================
 
 import { formatBRL } from '@/lib/domain/money';
-import { getPersonShareInTransaction } from '@/lib/domain/summary';
+import { normalizeText } from '@/lib/domain/rules';
+import {
+  getPersonShareInTransaction,
+  getSeparateBenefitNameSet,
+} from '@/lib/domain/summary';
 import type {
+  BenefitWalletItem,
   Category,
   CreditCard,
   Person,
@@ -23,6 +28,7 @@ interface TransactionListProps {
   categories: Category[];
   cards: CreditCard[];
   people: Person[];
+  benefits: BenefitWalletItem[];
   myUserId: string;
   myPersonId: string | null;
   activeCategoryFilterId: string;
@@ -38,6 +44,7 @@ export function TransactionList({
   categories,
   cards,
   people,
+  benefits,
   myUserId,
   myPersonId,
   activeCategoryFilterId,
@@ -49,18 +56,16 @@ export function TransactionList({
   const catMap = new Map(categories.map((c) => [c.id, c]));
   const cardMap = new Map(cards.map((c) => [c.id, c]));
   const personMap = new Map(people.map((p) => [p.id, p]));
+  const separateBenefitNames = getSeparateBenefitNameSet(benefits);
 
   const visibleTransactions = transactions.filter((tx) => {
-    if (
-      activeCategoryFilterId !== 'ALL' &&
-      tx.category_id !== activeCategoryFilterId
-    ) {
-      return false;
+    if (activeCategoryFilterId !== 'ALL') {
+      const txCatKey = tx.category_id ?? 'uncategorized';
+      if (txCatKey !== activeCategoryFilterId) return false;
     }
 
     if (viewScope === 'PERSONAL') {
       if (tx.scope === 'PERSONAL') return tx.owner_id === myUserId;
-      // Em SHARED, exibe apenas se o usuário tem cota > 0 (compras 100% da Mãe não poluem gastos pessoais!)
       const myShare = getPersonShareInTransaction(tx, myPersonId, people);
       return myShare > 0;
     }
@@ -79,18 +84,16 @@ export function TransactionList({
     <PaperCard as="section" className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg flex items-center gap-2 text-cocoa">
-          🧾 {viewScope === 'PERSONAL' ? 'Meus Lançamentos & Cotas' : 'Lançamentos Compartilhados'}
+          🧾{' '}
+          {viewScope === 'PERSONAL'
+            ? 'Meus Lançamentos & Cotas'
+            : 'Lançamentos Compartilhados'}
         </h2>
-        <StickerButton
-          variant="pink"
-          size="sm"
-          onClick={onOpenNewTxModal}
-        >
+        <StickerButton variant="pink" size="sm" onClick={onOpenNewTxModal}>
           ＋ Novo Gasto
         </StickerButton>
       </div>
 
-      {/* Pílulas de filtro rápido */}
       <div
         className="flex gap-2 overflow-x-auto pb-1 no-scrollbar"
         aria-label="Filtrar por categoria"
@@ -129,6 +132,9 @@ export function TransactionList({
 
             const isOut = tx.type === 'DESPESA';
             const isTransfer = tx.type === 'TRANSFERENCIA';
+            const isPaidWithBenefit = separateBenefitNames.has(
+              normalizeText(tx.payment_method)
+            );
 
             const myShare =
               viewScope === 'PERSONAL' && tx.scope === 'SHARED'
@@ -171,6 +177,11 @@ export function TransactionList({
                         {tx.installment_number}/{tx.installment_total}
                       </span>
                     )}
+                    {isPaidWithBenefit && viewScope === 'PERSONAL' && (
+                      <span className="text-[11px] bg-pastelpeach border border-cocoa rounded-full px-2 py-0.2">
+                        ⚡ {tx.payment_method}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs font-bold text-cocoasoft">
@@ -185,6 +196,7 @@ export function TransactionList({
                       className="inline-flex items-center px-2 py-0.5 rounded-full border-[1.5px] border-cocoa text-[11px] text-cocoa cursor-pointer outline-none font-bold"
                       style={{ background: cat?.color ?? '#D6E6F2' }}
                     >
+                      <option value="">🏷️ Sem categoria</option>
                       {categories
                         .filter((c) => c.scope === tx.scope)
                         .map((c) => (
@@ -196,7 +208,9 @@ export function TransactionList({
 
                     <span>📅 {shortDate}</span>
                     <span>
-                      💳 {card ? `Cartão ${card.name}` : tx.payment_method}
+                      {isPaidWithBenefit
+                        ? `🎟️ Vale ${tx.payment_method}`
+                        : `💳 ${card ? `Cartão ${card.name}` : tx.payment_method}`}
                     </span>
 
                     {viewScope === 'PERSONAL' && tx.scope === 'SHARED' && (

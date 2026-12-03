@@ -1,7 +1,5 @@
 // ============================================================================
 // INTERFACE GENÉRICA DO PROVEDOR DE IA (DESACOPLADO DO GEMINI)
-// Se desejar trocar o provedor de IA no futuro, basta criar outro arquivo
-// implementando `AIProvider` sem alterar as rotas ou os componentes!
 // ============================================================================
 
 import type {
@@ -18,6 +16,7 @@ export interface AICommandContext {
   favoriteCardName: string;
   categories: Array<{ name: string; scope: ScopeType; keywords: string[] }>;
   cards: string[];
+  benefitNames: string[];
   people: Array<{ name: string; isExternal: boolean }>;
   pendingRecurringNames: string[];
   goalNames: string[];
@@ -50,6 +49,7 @@ export interface AICommandStructuredOutput {
     | 'CREATE_RECURRING'
     | 'CONFIRM_RECURRING'
     | 'GOAL_CONTRIBUTION'
+    | 'CREATE_CATEGORY'
     | 'ANSWER_QUERY';
   transactions?: AIParsedTransactionItem[];
   recurring_to_create?: {
@@ -73,13 +73,21 @@ export interface AICommandStructuredOutput {
     amount_reais: number;
     note?: string;
   };
+  category_to_create?: {
+    name: string;
+    scope: ScopeType;
+    emoji?: string;
+    monthly_limit_reais?: number;
+    keywords?: string[];
+  };
   query_filter?: {
     topic:
       | 'GENERAL_OVERVIEW'
       | 'CATEGORY_SPEND'
       | 'PERSON_CARD_DEBT'
       | 'PENDING_RECURRING'
-      | 'GOAL_STATUS';
+      | 'GOAL_STATUS'
+      | 'BENEFIT_BALANCE';
     target_name?: string;
     card_name?: string;
   };
@@ -94,6 +102,11 @@ export interface AIAdvisorCompactSummary {
   projectedFreeBalanceBRL: string;
   dailySafeToSpendBRL: string;
   pendingFixedBRL: string;
+  benefitWallets?: Array<{
+    name: string;
+    remainingBRL: string;
+    spentBRL: string;
+  }>;
   topCategories: Array<{ name: string; spentBRL: string; limitPct: number }>;
   futureInvoicesBRL: Array<{ month: string; totalBRL: string }>;
   pinnedGoal?: {

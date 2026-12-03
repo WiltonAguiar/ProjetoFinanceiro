@@ -1,5 +1,6 @@
 // ============================================================================
 // REPOSITÓRIO: GASTOS & RECEITAS FIXAS (RECORRENTES) + CONFIRMAÇÃO EM 1 CLIQUE
+// Ao confirmar conta `SHARED`, busca os membros reais do casal e grava os 2 splits!
 // ============================================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -49,6 +50,7 @@ export async function createRecurringItemRepo(
     payment_method: string;
     split_type: SplitType;
     default_splits: DefaultSplitRule[];
+    metadata?: Record<string, unknown>;
   },
   client: SupabaseClient = createSupabaseBrowserClient()
 ): Promise<RecurringItem> {
@@ -59,6 +61,7 @@ export async function createRecurringItemRepo(
       description: input.description.trim(),
       amount_cents: Math.max(1, Math.round(input.amount_cents)),
       due_day: Math.max(1, Math.min(31, Math.round(input.due_day))),
+      metadata: input.metadata ?? {},
       is_active: true,
     })
     .select('*')
@@ -85,6 +88,7 @@ export async function updateRecurringItemRepo(
       | 'split_type'
       | 'default_splits'
       | 'is_active'
+      | 'metadata'
     >
   >,
   client: SupabaseClient = createSupabaseBrowserClient()
@@ -110,6 +114,8 @@ export async function deleteRecurringItemRepo(
 
 /**
  * Confirma o pagamento ou recebimento de um item fixo em 1 clique no mês selecionado.
+ * Para contas `SHARED`, garante busca dos membros reais do casal (`is_external = false`)
+ * e gera os `transaction_splits` somando exatamente `finalAmountCents`.
  */
 export async function confirmRecurringItemRepo(
   params: {
@@ -135,9 +141,25 @@ export async function confirmRecurringItemRepo(
     ? params.cards.find((c) => c.id === params.item.card_id) ?? null
     : null;
 
+  let effectivePeople = params.couplePeople;
+  if (
+    params.item.scope === 'SHARED' &&
+    effectivePeople.filter((p) => !p.is_external).length < 2
+  ) {
+    const { data: freshPeople } = await client
+      .from('people')
+      .select('*')
+      .eq('household_id', params.item.household_id)
+      .order('is_external', { ascending: true })
+      .order('created_at', { ascending: true });
+    if (freshPeople && freshPeople.length > 0) {
+      effectivePeople = freshPeople as Person[];
+    }
+  }
+
   const splits =
     params.item.scope === 'SHARED'
-      ? computeRecurringSplits(params.item, finalAmountCents, params.couplePeople)
+      ? computeRecurringSplits(params.item, finalAmountCents, effectivePeople)
       : [];
 
   return createTransactionWithInstallmentsRepo(
@@ -159,6 +181,7 @@ export async function confirmRecurringItemRepo(
       payment_method: params.item.payment_method,
       source: 'RECURRING_CHECKLIST',
       dedup_hash: `REC_${params.item.id}_${params.selectedMonth}`,
+      metadata: params.item.metadata ?? {},
       splits,
     },
     card,

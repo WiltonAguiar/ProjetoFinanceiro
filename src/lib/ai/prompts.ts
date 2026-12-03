@@ -1,5 +1,5 @@
 // ============================================================================
-// PROMPTS E JSON SCHEMAS ISOLADOS DA IA (FÁCIL DE PERSONALIZAR)
+// PROMPTS E JSON SCHEMAS ISOLADOS DA IA (SUPORTE A VALES/FLASH E CATEGORIAS)
 // ============================================================================
 
 import { Type, type Schema } from '@google/genai';
@@ -19,6 +19,7 @@ export const COMMAND_RESPONSE_SCHEMA: Schema = {
         'CREATE_RECURRING',
         'CONFIRM_RECURRING',
         'GOAL_CONTRIBUTION',
+        'CREATE_CATEGORY',
         'ANSWER_QUERY',
       ],
     },
@@ -89,6 +90,20 @@ export const COMMAND_RESPONSE_SCHEMA: Schema = {
       },
       required: ['goal_name', 'contribution_type', 'amount_reais'],
     },
+    category_to_create: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING },
+        scope: { type: Type.STRING, enum: ['PERSONAL', 'SHARED'] },
+        emoji: { type: Type.STRING },
+        monthly_limit_reais: { type: Type.NUMBER },
+        keywords: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+        },
+      },
+      required: ['name', 'scope'],
+    },
     query_filter: {
       type: Type.OBJECT,
       properties: {
@@ -100,6 +115,7 @@ export const COMMAND_RESPONSE_SCHEMA: Schema = {
             'PERSON_CARD_DEBT',
             'PENDING_RECURRING',
             'GOAL_STATUS',
+            'BENEFIT_BALANCE',
           ],
         },
         target_name: { type: Type.STRING },
@@ -141,7 +157,8 @@ export function buildCommandSystemInstruction(ctx: AICommandContext): string {
   return [
     `Você é o interpretador financeiro estruturado do aplicativo de casal "${ctx.currentUserName} & Samily".`,
     `Data de hoje: ${ctx.todayISO}. Aba ativa do usuário: ${ctx.activeView} (escopo padrão caso não especificado: ${defaultScope}).`,
-    `Cartão favorito padrão: "${ctx.favoriteCardName}". Cartões cadastrados: [${ctx.cards.join(', ')}].`,
+    `Cartão de crédito favorito padrão: "${ctx.favoriteCardName}". Cartões de crédito: [${ctx.cards.join(', ')}].`,
+    `Vales / Carteiras de Benefícios do usuário: [${ctx.benefitNames.join(', ') || 'nenhum'}].`,
     `Pessoas cadastradas: [${ctx.people.map((p) => `${p.name}${p.isExternal ? ' (terceiro)' : ' (casal)'}`).join(', ')}].`,
     `Categorias disponíveis: [${ctx.categories.map((c) => `${c.name} (${c.scope})`).join(', ')}].`,
     `Contas fixas pendentes neste mês: [${ctx.pendingRecurringNames.join(', ') || 'nenhuma'}].`,
@@ -149,19 +166,21 @@ export function buildCommandSystemInstruction(ctx: AICommandContext): string {
     '',
     'REGRAS DE INTERPRETAÇÃO ESTRITAS:',
     '1. Se a frase mencionar vários gastos (ex: "R$ 40 padaria e R$ 120 ração"), retorne todos dentro de `transactions`.',
-    '2. Se mencionar divisão entre o casal ("metade pra mim e metade pra Samily", "dividido pro casal", "50/50"), use `scope: "SHARED"`, `split_mode: "EQUAL"` e inclua ambos em `assigned_people`.',
-    '3. Se a compra for para outra pessoa/terceiro (ex: "R$ 500 da Mãe no Nubank"), use `scope: "SHARED"`, `split_mode: "SINGLE_PERSON"` e `assigned_people: [{ name: "Mãe" }]`.',
-    '4. Se disser que uma conta se repete todo mês ("Todo dia 10 pago 1800 de aluguel"), use `intent: "CREATE_RECURRING"`.',
-    '5. Se disser que acabou de pagar uma conta que já está na lista de fixos pendentes ("Paguei a conta de luz de 215"), use `intent: "CONFIRM_RECURRING"`.',
-    '6. Se disser que guardou/depositou ou resgatou dinheiro de uma meta/cofrinho ("Guardei 400 na Eurotrip 2028"), use `intent: "GOAL_CONTRIBUTION"`.',
-    '7. Se for uma pergunta ("Quanto minha mãe deve?", "Quais contas fixas faltam?", "Como está a Eurotrip?"), use `intent: "ANSWER_QUERY"` e preencha `query_filter`. Nunca invente números.',
+    '2. VALES / FLASH: Se mencionar pagamento em um vale/benefício (ex: "Abasteci 150 no Flash", "Supermercado 380 no cartão Flash", "Almoço 45 no VR"), preencha `payment_method` com o nome exato do vale (ex: "Flash"), deixe `card_name` VAZIO, e mantenha `category_name` na categoria real de consumo (Transporte, Mercado, Alimentação, Lazer...).',
+    '3. Se mencionar divisão entre o casal ("metade pra mim e metade pra Samily", "dividido pro casal", "50/50"), use `scope: "SHARED"`, `split_mode: "EQUAL"` e inclua ambos em `assigned_people`.',
+    '4. Se a compra for para outra pessoa/terceiro (ex: "R$ 500 da Mãe no Nubank"), use `scope: "SHARED"`, `split_mode: "SINGLE_PERSON"` e `assigned_people: [{ name: "Mãe" }]`.',
+    '5. Se pedir para CRIAR UMA NOVA CATEGORIA (ex: "Criar categoria Pet com limite de R$ 300 compartilhada", "Adicionar categoria Cursos pessoal"), use `intent: "CREATE_CATEGORY"` e preencha `category_to_create` (sugerindo um emoji e keywords úteis).',
+    '6. Se disser que uma conta se repete todo mês ("Todo dia 10 pago 1800 de aluguel"), use `intent: "CREATE_RECURRING"`.',
+    '7. Se disser que acabou de pagar uma conta que já está na lista de fixos pendentes ("Paguei a conta de luz de 215"), use `intent: "CONFIRM_RECURRING"`.',
+    '8. Se disser que guardou/depositou ou resgatou dinheiro de uma meta/cofrinho ("Guardei 400 na Eurotrip 2028"), use `intent: "GOAL_CONTRIBUTION"`.',
+    '9. Se perguntar saldo de vale/Flash ("Quanto ainda tenho no Flash?", "Qual meu saldo no vale?"), use `intent: "ANSWER_QUERY"` com `query_filter: { topic: "BENEFIT_BALANCE", target_name: "Flash" }`. Para outras dúvidas, use o tópico correspondente em `query_filter`. Nunca invente números.',
   ].join('\n');
 }
 
 export function buildAdvisorUserPrompt(summary: AIAdvisorCompactSummary): string {
   return [
     'Analise este resumo financeiro já calculado matematicamente pelo sistema e gere 3 sugestões práticas, carinhosas e diretas em Português do Brasil (pt-BR).',
-    'NÃO refaça contas; use os números fornecidos para orientar decisões reais do dia a dia e ajudar na meta do casal.',
+    'NÃO refaça contas; use os números fornecidos para orientar decisões reais do dia a dia (incluindo bom uso de vales separados como Flash, se houver) e ajudar na meta do casal.',
     '',
     JSON.stringify(summary, null, 2),
   ].join('\n');

@@ -1,7 +1,7 @@
 'use client';
 
 // ============================================================================
-// BARRAS DE LIMITE POR CATEGORIA (ORÇAMENTO DO MÊS)
+// BARRAS DE LIMITE POR CATEGORIA + ACESSO CENTRAL À GESTÃO DE CATEGORIAS
 // ============================================================================
 
 import { formatBRL } from '@/lib/domain/money';
@@ -12,36 +12,55 @@ import { StickerButton } from '@/components/ui/StickerButton';
 interface BudgetMetersCardProps {
   items: CategorySpendItem[];
   onSelectCategoryFilter: (categoryId: string) => void;
-  onOpenCategoryModal: () => void;
+  onOpenNewCategory: () => void;
+  onOpenCategoryManager: () => void;
 }
 
 export function BudgetMetersCard({
   items,
   onSelectCategoryFilter,
-  onOpenCategoryModal,
+  onOpenNewCategory,
+  onOpenCategoryManager,
 }: BudgetMetersCardProps) {
   const meteredItems = items.filter((i) => i.limitCents > 0);
 
   return (
     <PaperCard className="flex flex-col justify-between gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg flex items-center gap-2 text-cocoa">
           🎯 Limites das Categorias
         </h2>
-        <StickerButton
-          variant="yellow"
-          size="sm"
-          onClick={onOpenCategoryModal}
-          className="!px-3 !py-1 !min-h-[34px] !text-xs"
-        >
-          ＋ Categoria
-        </StickerButton>
+        <div className="flex items-center gap-1.5">
+          <StickerButton
+            variant="white"
+            size="sm"
+            onClick={onOpenCategoryManager}
+            className="!px-2.5 !py-1 !min-h-[34px] !text-xs"
+          >
+            🏷️ Gerenciar
+          </StickerButton>
+          <StickerButton
+            variant="yellow"
+            size="sm"
+            onClick={onOpenNewCategory}
+            className="!px-2.5 !py-1 !min-h-[34px] !text-xs"
+          >
+            ＋ Nova
+          </StickerButton>
+        </div>
       </div>
 
       {meteredItems.length === 0 ? (
-        <p className="text-xs font-semibold text-cocoasoft py-4 text-center">
-          Nenhuma categoria com teto mensal configurada neste escopo ainda.
-        </p>
+        <div className="text-xs font-semibold text-cocoasoft py-4 text-center flex flex-col items-center gap-2">
+          <p>Nenhuma categoria com teto mensal configurada neste escopo ainda.</p>
+          <button
+            type="button"
+            onClick={onOpenCategoryManager}
+            className="font-display underline text-cocoa"
+          >
+            Configurar limites nas categorias →
+          </button>
+        </div>
       ) : (
         <div className="flex flex-col gap-2.5">
           {meteredItems.map((cat) => {

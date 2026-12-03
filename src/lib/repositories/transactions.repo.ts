@@ -78,6 +78,7 @@ export async function createTransactionWithInstallmentsRepo(
         ? `${input.dedup_hash}_P${idx + 1}`
         : input.dedup_hash ?? null,
     category_locked: Boolean(input.category_locked),
+    metadata: input.metadata ?? {},
   }));
 
   const { data: insertedTxs, error: txErr } = await client

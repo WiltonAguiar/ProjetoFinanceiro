@@ -55,6 +55,7 @@ export default function LoginPage() {
           email,
           password,
           displayName: displayName.trim() || 'Wilton',
+          inviteCode: inviteCode.trim() || undefined,
         });
 
         if (result.session) {

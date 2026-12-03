@@ -1,12 +1,17 @@
 'use client';
 
 // ============================================================================
-// MODAL DE CONFIGURAÇÕES DO PERFIL E CONVITE DO CASAL
+// MODAL DE CONFIGURAÇÕES DO PERFIL, ATALHOS DE SALÁRIO/VALES/CATEGORIAS E CONVITE
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
-import { centsToReais, toCents } from '@/lib/domain/money';
-import type { CreditCard, Household, UserProfile } from '@/types/finance';
+import { centsToReais, formatBRL, toCents } from '@/lib/domain/money';
+import type {
+  BenefitWalletItem,
+  CreditCard,
+  Household,
+  UserProfile,
+} from '@/types/finance';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { StickerButton } from '@/components/ui/StickerButton';
 
@@ -16,12 +21,15 @@ interface SettingsModalProps {
   household: Household | null;
   cards: CreditCard[];
   onClose: () => void;
+  onOpenOnboarding: () => void;
+  onOpenCategoryManager: () => void;
   onSave: (input: {
     displayName: string;
     favoriteCardId: string | null;
     personalMonthlyGoalCents: number;
     defaultSplitPercent: number;
     shareCapacityForGoals: boolean;
+    benefits: BenefitWalletItem[];
     householdName: string;
     defaultSplitMode: 'EQUAL' | 'PERCENTAGE';
     sharedMonthlyGoalCents: number;
@@ -36,6 +44,8 @@ export function SettingsModal({
   household,
   cards,
   onClose,
+  onOpenOnboarding,
+  onOpenCategoryManager,
   onSave,
   onJoinByInviteCode,
   onToast,
@@ -45,6 +55,7 @@ export function SettingsModal({
   const [personalGoalStr, setPersonalGoalStr] = useState('1000');
   const [defaultSplitPercent, setDefaultSplitPercent] = useState(50);
   const [shareCapacity, setShareCapacity] = useState(true);
+  const [benefits, setBenefits] = useState<BenefitWalletItem[]>([]);
 
   const [householdName, setHouseholdName] = useState('Eu & Samily');
   const [defaultSplitMode, setDefaultSplitMode] = useState<'EQUAL' | 'PERCENTAGE'>(
@@ -62,6 +73,7 @@ export function SettingsModal({
     setPersonalGoalStr(String(centsToReais(profile.monthly_goal_cents)));
     setDefaultSplitPercent(profile.default_split_percent);
     setShareCapacity(profile.share_capacity_for_goals);
+    setBenefits(profile.benefits ?? []);
 
     setHouseholdName(household.name);
     setDefaultSplitMode(household.default_split_mode);
@@ -88,6 +100,7 @@ export function SettingsModal({
         personalMonthlyGoalCents: toCents(personalGoalStr),
         defaultSplitPercent,
         shareCapacityForGoals: shareCapacity,
+        benefits,
         householdName: householdName.trim() || 'Eu & Samily',
         defaultSplitMode,
         sharedMonthlyGoalCents: toCents(sharedGoalStr),
@@ -120,6 +133,33 @@ export function SettingsModal({
       onClose={onClose}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5">
+        {/* Atalhos Rápidos de Planejamento & Categorias */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <StickerButton
+            variant="yellow"
+            size="sm"
+            onClick={() => {
+              onClose();
+              onOpenOnboarding();
+            }}
+            className="w-full"
+          >
+            📝 Editar Salário, Vales e Planejamento
+          </StickerButton>
+
+          <StickerButton
+            variant="lavender"
+            size="sm"
+            onClick={() => {
+              onClose();
+              onOpenCategoryManager();
+            }}
+            className="w-full"
+          >
+            🏷️ Gerenciar Categorias
+          </StickerButton>
+        </div>
+
         {/* Código de convite para vincular o casal */}
         <div className="bg-pastelpinklight border-2 border-cocoa rounded-2xl p-3.5 flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
@@ -158,6 +198,50 @@ export function SettingsModal({
             </StickerButton>
           </div>
         </div>
+
+        {/* Ajuste rápido de Saldo Atual dos Vales (ex: Cartão Flash) */}
+        {benefits.length > 0 && (
+          <div className="bg-pastelpeach/45 border-[1.5px] border-cocoa rounded-2xl p-3 flex flex-col gap-2">
+            <span className="font-display text-xs text-cocoa">
+              🎟️ Meus Vales &amp; Carteiras ({benefits.length})
+            </span>
+            {benefits.map((b, idx) => (
+              <div
+                key={b.id}
+                className="bg-white border border-cocoa rounded-xl p-2 grid grid-cols-[1fr_110px] items-center gap-2 text-xs font-bold"
+              >
+                <span>
+                  {b.emoji || '⚡'} {b.name} (Recarga:{' '}
+                  {formatBRL(b.monthly_amount_cents)})
+                </span>
+                <div className="flex flex-col">
+                  <small className="text-[10px] text-cocoasoft">
+                    Saldo extra inicial (R$)
+                  </small>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={centsToReais(b.initial_balance_cents ?? 0)}
+                    onChange={(e) =>
+                      setBenefits((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? {
+                                ...item,
+                                initial_balance_cents: toCents(e.target.value),
+                              }
+                            : item
+                        )
+                      )
+                    }
+                    className="bg-paper border border-cocoa rounded-lg px-2 py-0.5 text-right"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Meu perfil privado */}
         <div className="grid grid-cols-2 gap-2.5">
@@ -262,12 +346,7 @@ export function SettingsModal({
           </span>
         </label>
 
-        <StickerButton
-          type="submit"
-          variant="mint"
-          size="lg"
-          disabled={saving}
-        >
+        <StickerButton type="submit" variant="mint" size="lg" disabled={saving}>
           {saving ? '⏳ Salvando...' : '💾 Salvar Configurações'}
         </StickerButton>
       </form>

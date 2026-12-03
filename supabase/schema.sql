@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   monthly_goal_cents BIGINT NOT NULL DEFAULT 100000,
   default_split_percent INTEGER NOT NULL DEFAULT 50 CHECK (default_split_percent BETWEEN 0 AND 100),
   share_capacity_for_goals BOOLEAN NOT NULL DEFAULT true,
+  onboarding_completed BOOLEAN NOT NULL DEFAULT false,
+  salary_cents INTEGER NOT NULL DEFAULT 0,
+  salary_payday INTEGER NULL CHECK (salary_payday BETWEEN 1 AND 31),
+  benefits JSONB NOT NULL DEFAULT '[]'::jsonb,
   payment_methods TEXT[] NOT NULL DEFAULT ARRAY['Pix', 'Crédito', 'Débito', 'Dinheiro'],
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -271,13 +275,45 @@ CREATE POLICY "cards_access" ON public.credit_cards
 
 -- Categories (SHARED para o casal; PERSONAL apenas para owner_id)
 DROP POLICY IF EXISTS "categories_access" ON public.categories;
-CREATE POLICY "categories_access" ON public.categories
-  FOR ALL
+DROP POLICY IF EXISTS "categories_select" ON public.categories;
+DROP POLICY IF EXISTS "categories_insert" ON public.categories;
+DROP POLICY IF EXISTS "categories_update" ON public.categories;
+DROP POLICY IF EXISTS "categories_delete" ON public.categories;
+
+CREATE POLICY "categories_select" ON public.categories
+  FOR SELECT
+  USING (
+    household_id = public.my_household_id()
+    AND (scope = 'SHARED' OR owner_id = auth.uid())
+  );
+
+CREATE POLICY "categories_insert" ON public.categories
+  FOR INSERT
+  WITH CHECK (
+    household_id = public.my_household_id()
+    AND (
+      (scope = 'SHARED' AND owner_id IS NULL)
+      OR (scope = 'PERSONAL' AND owner_id = auth.uid())
+    )
+  );
+
+CREATE POLICY "categories_update" ON public.categories
+  FOR UPDATE
   USING (
     household_id = public.my_household_id()
     AND (scope = 'SHARED' OR owner_id = auth.uid())
   )
   WITH CHECK (
+    household_id = public.my_household_id()
+    AND (
+      (scope = 'SHARED' AND owner_id IS NULL)
+      OR (scope = 'PERSONAL' AND owner_id = auth.uid())
+    )
+  );
+
+CREATE POLICY "categories_delete" ON public.categories
+  FOR DELETE
+  USING (
     household_id = public.my_household_id()
     AND (scope = 'SHARED' OR owner_id = auth.uid())
   );
@@ -622,7 +658,7 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT GREATEST(1, COUNT(*)) INTO v_couple_count
+  SELECT GREATEST(2, COUNT(*)) INTO v_couple_count
   FROM public.people pe
   WHERE pe.household_id = v_household_id AND pe.is_external = false;
 
@@ -773,6 +809,7 @@ DECLARE
   tbl TEXT;
 BEGIN
   FOREACH tbl IN ARRAY ARRAY[
+    'categories',
     'transactions',
     'transaction_splits',
     'recurring_items',

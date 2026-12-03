@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabase/client';
 import {
   addMonthsToYearMonth,
@@ -15,6 +16,7 @@ import {
 } from '@/lib/domain/billing';
 import { buildRecurringChecklist } from '@/lib/domain/recurring';
 import {
+  calculateBenefitBalances,
   computeCardAndPersonInvoices,
   computeCategoryBreakdown,
   computeFuture6MonthsInvoices,
@@ -30,10 +32,12 @@ import {
   getProfileAndHouseholdRepo,
   getSessionUser,
   joinHouseholdByCodeRepo,
+  saveOnboardingSetupRepo,
   signOutRepo,
   subscribeToHouseholdRealtimeRepo,
   updateHouseholdRepo,
   updateProfileRepo,
+  type OnboardingSubmissionPayload,
 } from '@/lib/repositories/profile.repo';
 import {
   createPersonRepo,
@@ -46,9 +50,11 @@ import {
   listCardsRepo,
 } from '@/lib/repositories/cards.repo';
 import {
+  countCategoryTransactionsRepo,
   createCategoryRepo,
   deleteCategoryRepo,
   listCategoriesRepo,
+  updateCategoryRepo,
 } from '@/lib/repositories/categories.repo';
 import {
   createTransactionWithInstallmentsRepo,
@@ -63,6 +69,7 @@ import {
   createRecurringItemRepo,
   deleteRecurringItemRepo,
   listRecurringItemsRepo,
+  updateRecurringItemRepo,
 } from '@/lib/repositories/recurring.repo';
 import {
   addGoalContributionRepo,
@@ -73,6 +80,7 @@ import {
   updateGoalRepo,
 } from '@/lib/repositories/goals.repo';
 import type {
+  BenefitWalletItem,
   Category,
   ContributionType,
   CreateTransactionInput,
@@ -99,11 +107,22 @@ export type ActiveModalType =
   | 'RECURRING'
   | 'CARD'
   | 'PERSON'
-  | 'CATEGORY'
+  | 'CATEGORY_MANAGER'
   | 'GOAL'
   | 'GOAL_CONTRIBUTION'
   | 'IMPORT'
-  | 'SETTINGS';
+  | 'SETTINGS'
+  | 'ONBOARDING';
+
+export interface QuickCategoryPromptState {
+  defaultScope: ScopeType;
+  editingCategory?: Category | null;
+  onCreated?: (cat: Category) => void;
+}
+
+export interface QuickPersonPromptState {
+  onCreated?: (person: Person) => void;
+}
 
 export function useFinanceDashboard() {
   const router = useRouter();
@@ -116,6 +135,7 @@ export function useFinanceDashboard() {
     getCurrentYearMonth()
   );
   const [categoryFilterId, setCategoryFilterId] = useState<string>('ALL');
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
 
   // Dados carregados dos repositórios
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -133,13 +153,21 @@ export function useFinanceDashboard() {
   );
   const [advisorLoading, setAdvisorLoading] = useState(false);
 
-  // Estado de Modais e Toast
+  // Estado de Modais, Edição e Criação Rápida Inline (sem fechar o modal pai!)
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null);
+  const [editingRecurring, setEditingRecurring] = useState<RecurringItem | null>(
+    null
+  );
   const [contributionGoal, setContributionGoal] = useState<{
     goal: SavingsGoal;
     defaultType: ContributionType;
   } | null>(null);
+  const [quickCategoryPrompt, setQuickCategoryPrompt] =
+    useState<QuickCategoryPromptState | null>(null);
+  const [quickPersonPrompt, setQuickPersonPrompt] =
+    useState<QuickPersonPromptState | null>(null);
+
   const [toast, setToast] = useState<{ message: string; isWarn?: boolean } | null>(
     null
   );
@@ -148,7 +176,7 @@ export function useFinanceDashboard() {
   const showToast = useCallback((message: string, isWarn = false) => {
     setToast({ message, isWarn });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 3600);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3800);
   }, []);
 
   const selectableMonths = useMemo(
@@ -245,7 +273,20 @@ export function useFinanceDashboard() {
     void loadWorkspaceData(false);
   }, [loadWorkspaceData]);
 
-  // Carrega cache do consultor IA para o mês e escopo atuais
+  // Abre automaticamente o Wizard de Onboarding no 1º acesso se ainda não concluído
+  useEffect(() => {
+    if (
+      !loading &&
+      profile &&
+      APP_CONFIG.features.enableOnboardingWizard &&
+      !profile.onboarding_completed &&
+      !onboardingDismissed &&
+      activeModal === null
+    ) {
+      setActiveModal('ONBOARDING');
+    }
+  }, [loading, profile, onboardingDismissed, activeModal]);
+
   useEffect(() => {
     if (!supabaseReady || !profile) return;
     let active = true;
@@ -263,7 +304,6 @@ export function useFinanceDashboard() {
     };
   }, [supabaseReady, profile, viewScope, selectedMonth]);
 
-  // Assinatura Realtime entre celulares do casal
   useEffect(() => {
     if (!supabaseReady || !household?.id) return;
     const unsubscribe = subscribeToHouseholdRealtimeRepo(household.id, () => {
@@ -272,7 +312,6 @@ export function useFinanceDashboard() {
     return unsubscribe;
   }, [supabaseReady, household?.id, loadWorkspaceData]);
 
-  // Limpa filtro de categoria ao trocar de aba
   useEffect(() => {
     setCategoryFilterId('ALL');
   }, [activeView]);
@@ -295,10 +334,26 @@ export function useFinanceDashboard() {
     [cards, profile]
   );
 
+  const userBenefits: BenefitWalletItem[] = useMemo(
+    () => profile?.benefits ?? [],
+    [profile]
+  );
+
   const monthTransactions = useMemo(
     () => allTransactions.filter((t) => t.billing_month === selectedMonth),
     [allTransactions, selectedMonth]
   );
+
+  const benefitBalances = useMemo(() => {
+    if (!profile) return [];
+    return calculateBenefitBalances({
+      benefits: userBenefits,
+      transactions: allTransactions,
+      recurringItems,
+      currentUserId: profile.user_id,
+      currentMonth: selectedMonth,
+    });
+  }, [profile, userBenefits, allTransactions, recurringItems, selectedMonth]);
 
   const recurringChecklist = useMemo(() => {
     if (!profile) return [];
@@ -331,6 +386,7 @@ export function useFinanceDashboard() {
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       couplePeople: people,
+      userBenefits,
     });
   }, [
     profile,
@@ -340,18 +396,32 @@ export function useFinanceDashboard() {
     selectedMonth,
     myPerson,
     people,
+    userBenefits,
   ]);
+
+  const sharedChecklist = useMemo(() => {
+    if (!profile) return [];
+    return buildRecurringChecklist({
+      recurringItems,
+      monthTransactions,
+      selectedMonth,
+      scopeFilter: 'SHARED',
+      myUserId: profile.user_id,
+      myPersonId: myPerson?.id ?? null,
+      couplePeople: people,
+    });
+  }, [profile, recurringItems, monthTransactions, selectedMonth, myPerson, people]);
 
   const sharedSummary = useMemo(
     () =>
       computeSharedSummary({
         monthTransactions,
-        recurringChecklist,
+        recurringChecklist: sharedChecklist,
         goalContributions,
         selectedMonth,
         people,
       }),
-    [monthTransactions, recurringChecklist, goalContributions, selectedMonth, people]
+    [monthTransactions, sharedChecklist, goalContributions, selectedMonth, people]
   );
 
   const settlementSummary = useMemo(
@@ -388,11 +458,12 @@ export function useFinanceDashboard() {
     return computeFuture6MonthsInvoices({
       allTransactions,
       selectedMonth,
+      viewScope,
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       people,
     });
-  }, [profile, allTransactions, selectedMonth, myPerson, people]);
+  }, [profile, allTransactions, selectedMonth, viewScope, myPerson, people]);
 
   const invoices = useMemo(() => {
     if (!profile) return { byCard: [], byPerson: [] };
@@ -446,6 +517,7 @@ export function useFinanceDashboard() {
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       couplePeople: people,
+      benefitBalances,
     });
   }, [
     profile,
@@ -458,16 +530,36 @@ export function useFinanceDashboard() {
     selectedMonth,
     myPerson,
     people,
+    benefitBalances,
   ]);
 
   // ==========================================================================
   // AÇÕES CRUD CONECTADAS AOS REPOSITÓRIOS
   // ==========================================================================
 
+  const openQuickCategoryCreator = useCallback(
+    (
+      defaultScope: ScopeType,
+      onCreated?: (cat: Category) => void,
+      editingCategory?: Category | null
+    ) => {
+      setQuickCategoryPrompt({ defaultScope, onCreated, editingCategory });
+    },
+    []
+  );
+
+  const openQuickPersonCreator = useCallback(
+    (onCreated?: (person: Person) => void) => {
+      setQuickPersonPrompt({ onCreated });
+    },
+    []
+  );
+
   const handleCreateTransaction = async (
     input: Omit<CreateTransactionInput, 'household_id' | 'owner_id' | 'paid_by_user_id'> & {
       paid_by_user_id?: string | null;
-    }
+    },
+    customToastMsg?: string
   ) => {
     if (!profile || !household) return;
     const card = input.card_id
@@ -484,7 +576,7 @@ export function useFinanceDashboard() {
       card
     );
     await loadWorkspaceData(true);
-    showToast(`✅ "${input.description}" registrado com sucesso!`);
+    showToast(customToastMsg ?? `✅ "${input.description}" registrado com sucesso!`);
   };
 
   const handleQuickCategoryChange = async (txId: string, nextCategoryId: string) => {
@@ -507,7 +599,8 @@ export function useFinanceDashboard() {
     showToast('🗑️ Lançamento removido.');
   };
 
-  const handleCreateRecurring = async (input: {
+  const handleSaveRecurring = async (input: {
+    id?: string;
     scope: ScopeType;
     type: RecurringType;
     description: string;
@@ -521,13 +614,30 @@ export function useFinanceDashboard() {
     default_splits: DefaultSplitRule[];
   }) => {
     if (!profile || !household) return;
-    await createRecurringItemRepo({
-      ...input,
-      household_id: household.id,
-      owner_id: profile.user_id,
-    });
+    if (input.id) {
+      await updateRecurringItemRepo(input.id, {
+        scope: input.scope,
+        type: input.type,
+        description: input.description,
+        amount_cents: input.amount_cents,
+        is_variable_amount: input.is_variable_amount,
+        due_day: input.due_day,
+        category_id: input.category_id,
+        card_id: input.card_id,
+        payment_method: input.payment_method,
+        split_type: input.split_type,
+        default_splits: input.default_splits,
+      });
+      showToast(`📌 Conta fixa "${input.description}" atualizada!`);
+    } else {
+      await createRecurringItemRepo({
+        ...input,
+        household_id: household.id,
+        owner_id: profile.user_id,
+      });
+      showToast(`📌 Conta fixa "${input.description}" salva!`);
+    }
     await loadWorkspaceData(true);
-    showToast(`📌 Item fixo "${input.description}" salvo!`);
   };
 
   const handleConfirmRecurring = async (
@@ -560,15 +670,16 @@ export function useFinanceDashboard() {
     closing_day: number;
     due_day: number;
     limit_cents: number;
-  }) => {
-    if (!profile || !household) return;
-    await createCardRepo({
+  }): Promise<CreditCard | null> => {
+    if (!profile || !household) return null;
+    const created = await createCardRepo({
       ...input,
       household_id: household.id,
       owner_user_id: profile.user_id,
     });
     await loadWorkspaceData(true);
     showToast(`💳 Cartão "${input.name}" adicionado!`);
+    return created;
   };
 
   const handleDeleteCard = async (cardId: string) => {
@@ -581,9 +692,9 @@ export function useFinanceDashboard() {
     name: string;
     emoji: string;
     color: string;
-  }) => {
-    if (!household) return;
-    await createPersonRepo({
+  }): Promise<Person | null> => {
+    if (!household) return null;
+    const created = await createPersonRepo({
       household_id: household.id,
       name: input.name,
       emoji: input.emoji,
@@ -592,6 +703,7 @@ export function useFinanceDashboard() {
     });
     await loadWorkspaceData(true);
     showToast(`👤 "${input.name}" cadastrado(a) para faturas e divisões!`);
+    return created;
   };
 
   const handleDeletePerson = async (personId: string) => {
@@ -600,28 +712,53 @@ export function useFinanceDashboard() {
     showToast('🗑️ Pessoa removida.');
   };
 
-  const handleCreateCategory = async (input: {
+  const handleSaveCategory = async (input: {
+    id?: string;
     scope: ScopeType;
     name: string;
     emoji: string;
     monthly_limit_cents: number;
     color: string;
     keywords: string[];
-  }) => {
-    if (!profile || !household) return;
-    await createCategoryRepo({
-      ...input,
-      household_id: household.id,
-      owner_id: input.scope === 'PERSONAL' ? profile.user_id : null,
-    });
+  }): Promise<Category | null> => {
+    if (!profile || !household) return null;
+    let saved: Category;
+    if (input.id) {
+      saved = await updateCategoryRepo(input.id, profile.user_id, {
+        scope: input.scope,
+        name: input.name,
+        emoji: input.emoji,
+        monthly_limit_cents: input.monthly_limit_cents,
+        color: input.color,
+        keywords: input.keywords,
+      });
+      showToast(`🏷️ Categoria "${input.name}" atualizada!`);
+    } else {
+      saved = await createCategoryRepo({
+        ...input,
+        household_id: household.id,
+        owner_id: input.scope === 'PERSONAL' ? profile.user_id : null,
+      });
+      showToast(`🏷️ Categoria "${input.name}" criada!`);
+    }
     await loadWorkspaceData(true);
-    showToast(`🏷️ Categoria "${input.name}" criada!`);
+    return saved;
   };
 
-  const handleDeleteCategory = async (categoryId: string) => {
-    await deleteCategoryRepo(categoryId);
+  const handleDeleteCategory = async (category: Category) => {
+    const count = await countCategoryTransactionsRepo(category.id);
+    const confirmMsg =
+      count > 0
+        ? `A categoria "${category.emoji} ${category.name}" possui ${count} lançamento(s) vinculado(s).\n\nDeseja excluí-la mesmo assim? (As transações NÃO serão apagadas; apenas ficarão "Sem categoria").`
+        : `Deseja realmente excluir a categoria "${category.emoji} ${category.name}"?`;
+
+    if (typeof window !== 'undefined' && !window.confirm(confirmMsg)) {
+      return;
+    }
+
+    await deleteCategoryRepo(category.id);
     await loadWorkspaceData(true);
-    showToast('🗑️ Categoria removida.');
+    showToast(`🗑️ Categoria "${category.name}" excluída.`);
   };
 
   const handleSaveGoal = async (input: {
@@ -710,11 +847,18 @@ export function useFinanceDashboard() {
     personalMonthlyGoalCents: number;
     defaultSplitPercent: number;
     shareCapacityForGoals: boolean;
+    benefits: BenefitWalletItem[];
     householdName: string;
     defaultSplitMode: 'EQUAL' | 'PERCENTAGE';
     sharedMonthlyGoalCents: number;
   }) => {
     if (!profile || !household) return;
+    const baseMethods = ['Pix', 'Crédito', 'Débito', 'Dinheiro'];
+    const benefitMethodNames = input.benefits
+      .map((b) => b.name.trim())
+      .filter(Boolean);
+    const mergedMethods = Array.from(new Set([...baseMethods, ...benefitMethodNames]));
+
     await Promise.all([
       updateProfileRepo(profile.user_id, {
         display_name: input.displayName,
@@ -723,6 +867,8 @@ export function useFinanceDashboard() {
         monthly_goal_cents: input.personalMonthlyGoalCents,
         default_split_percent: input.defaultSplitPercent,
         share_capacity_for_goals: input.shareCapacityForGoals,
+        benefits: input.benefits,
+        payment_methods: mergedMethods,
       }),
       updateHouseholdRepo(household.id, {
         name: input.householdName,
@@ -732,6 +878,25 @@ export function useFinanceDashboard() {
     ]);
     await loadWorkspaceData(true);
     showToast('⚙️ Configurações salvas com sucesso!');
+  };
+
+  const handleSaveOnboarding = async (
+    payload: Omit<OnboardingSubmissionPayload, 'userId' | 'householdId'>
+  ) => {
+    if (!profile || !household) return;
+    await saveOnboardingSetupRepo({
+      ...payload,
+      userId: profile.user_id,
+      householdId: household.id,
+    });
+    setOnboardingDismissed(false);
+    await loadWorkspaceData(false);
+    showToast('🚀 Planejamento inicial salvo com sucesso!');
+  };
+
+  const handleSkipOnboarding = () => {
+    setOnboardingDismissed(true);
+    setActiveModal(null);
   };
 
   const handleJoinHouseholdByCode = async (inviteCode: string) => {
@@ -783,10 +948,13 @@ export function useFinanceDashboard() {
     selectableMonths,
     categoryFilterId,
     setCategoryFilterId,
+    onboardingDismissed,
     profile,
     household,
     myPerson,
     favoriteCard,
+    userBenefits,
+    benefitBalances,
     people,
     cards,
     categories,
@@ -813,22 +981,30 @@ export function useFinanceDashboard() {
     setActiveModal,
     editingGoal,
     setEditingGoal,
+    editingRecurring,
+    setEditingRecurring,
     contributionGoal,
     setContributionGoal,
+    quickCategoryPrompt,
+    setQuickCategoryPrompt,
+    openQuickCategoryCreator,
+    quickPersonPrompt,
+    setQuickPersonPrompt,
+    openQuickPersonCreator,
     toast,
     showToast,
     reloadWorkspace: () => loadWorkspaceData(true),
     handleCreateTransaction,
     handleQuickCategoryChange,
     handleDeleteTransaction,
-    handleCreateRecurring,
+    handleSaveRecurring,
     handleConfirmRecurring,
     handleDeleteRecurring,
     handleCreateCard,
     handleDeleteCard,
     handleCreatePerson,
     handleDeletePerson,
-    handleCreateCategory,
+    handleSaveCategory,
     handleDeleteCategory,
     handleSaveGoal,
     handleDeleteGoal,
@@ -836,6 +1012,8 @@ export function useFinanceDashboard() {
     handleSettleSplits,
     handleImportStatement,
     handleSaveSettings,
+    handleSaveOnboarding,
+    handleSkipOnboarding,
     handleJoinHouseholdByCode,
     handleRequestAIAdvisor,
     handleSignOut,

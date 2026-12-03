@@ -1,14 +1,15 @@
 // ============================================================================
 // DOMÍNIO PURO: MOTOR DE REGRAS SEM IA (SMART ADVISOR CAMADA 1 - 0 TOKENS)
-// Calcula Safe-to-Spend diário, Burn Rate, comparativo 3 meses e simulador de compra
+// Safe-to-Spend diário em DINHEIRO (já descontando cota nos fixos e sem abater vales separados!)
 // ============================================================================
 
 import type {
+  BenefitBalanceSummary,
   CategorySpendItem,
   FutureInvoicePoint,
+  Person,
   ScopeType,
   Transaction,
-  Person,
 } from '@/types/finance';
 import { addMonthsToYearMonth, getCurrentYearMonth } from './billing';
 import { formatBRL } from './money';
@@ -63,7 +64,7 @@ export function getMonthTiming(selectedMonth: string, now: Date = new Date()): {
 }
 
 /**
- * Motor instantâneo (0 tokens de IA) para recomendações de ritmo e limite diário seguro.
+ * Motor instantâneo (0 tokens de IA) para recomendações de ritmo e limite diário seguro em dinheiro.
  */
 export function computeSmartAdvisorMetrics(params: {
   projectedFreeBalanceCents: number;
@@ -75,6 +76,7 @@ export function computeSmartAdvisorMetrics(params: {
   myUserId: string;
   myPersonId: string | null;
   couplePeople: Person[];
+  benefitBalances?: BenefitBalanceSummary[];
   now?: Date;
 }): SmartAdvisorComputed {
   const {
@@ -87,6 +89,7 @@ export function computeSmartAdvisorMetrics(params: {
     myUserId,
     myPersonId,
     couplePeople,
+    benefitBalances = [],
     now = new Date(),
   } = params;
 
@@ -99,14 +102,13 @@ export function computeSmartAdvisorMetrics(params: {
 
   const alerts: AdvisorRuleAlert[] = [];
 
-  // 1. Alerta se saldo livre projetado não cobre a meta mensal
   if (projectedFreeBalanceCents < 0) {
     alerts.push({
       id: 'negative-projected',
       severity: 'ALERT',
       emoji: '🚨',
       title: 'Atenção às contas fixas pendentes',
-      description: `Descontando os fixos que ainda vencem neste mês, o saldo livre ficaria negativo em ${formatBRL(
+      description: `Descontando sua cota nos fixos que ainda vencem neste mês, o saldo livre em dinheiro ficaria negativo em ${formatBRL(
         Math.abs(projectedFreeBalanceCents)
       )}. Segure gastos variáveis!`,
     });
@@ -122,7 +124,23 @@ export function computeSmartAdvisorMetrics(params: {
     });
   }
 
-  // 2. Burn Rate por categoria (% gasto vs % do mês decorrido)
+  // Alerta opcional de carteira de vale/Flash próxima do fim
+  if (viewScope === 'PERSONAL') {
+    for (const bb of benefitBalances) {
+      if (bb.remainingCents < 0) {
+        alerts.push({
+          id: `ben-over-${bb.benefit.id}`,
+          severity: 'WARN',
+          emoji: bb.benefit.emoji || '⚡',
+          title: `Saldo de ${bb.benefit.name} esgotado`,
+          description: `Os gastos no ${bb.benefit.name} superaram o saldo disponível em ${formatBRL(
+            Math.abs(bb.remainingCents)
+          )}.`,
+        });
+      }
+    }
+  }
+
   for (const cat of categoryBreakdown) {
     if (cat.limitCents <= 0 || cat.spentCents < 3000) continue;
 
@@ -147,7 +165,6 @@ export function computeSmartAdvisorMetrics(params: {
     }
   }
 
-  // 3. Comparativo histórico com a média dos últimos 3 meses fechados
   const closedMonths = [
     addMonthsToYearMonth(selectedMonth, -3),
     addMonthsToYearMonth(selectedMonth, -2),
@@ -156,7 +173,8 @@ export function computeSmartAdvisorMetrics(params: {
 
   const closedSet = new Set(closedMonths);
   const histByCat = new Map<string, number>();
-  let activeHistMonths = new Set<string>();
+  const activeHistMonths = new Set<string>();
+  const externalIds = new Set(couplePeople.filter((p) => p.is_external).map((p) => p.id));
 
   for (const tx of allTransactions) {
     if (!closedSet.has(tx.billing_month) || tx.type !== 'DESPESA') continue;
@@ -166,7 +184,12 @@ export function computeSmartAdvisorMetrics(params: {
       else if (tx.scope === 'SHARED')
         val = getPersonShareInTransaction(tx, myPersonId, couplePeople);
     } else if (tx.scope === 'SHARED') {
-      val = tx.amount_cents;
+      val =
+        tx.splits && tx.splits.length > 0
+          ? tx.splits
+              .filter((s) => !externalIds.has(s.person_id))
+              .reduce((a, s) => a + s.share_cents, 0)
+          : tx.amount_cents;
     }
     if (val > 0 && tx.category_id) {
       activeHistMonths.add(tx.billing_month);
@@ -200,9 +223,9 @@ export function computeSmartAdvisorMetrics(params: {
       severity: 'INFO',
       emoji: '🐾',
       title: 'Ritmo sob controle!',
-      description: `Seu gasto seguro hoje é de até ${formatBRL(
+      description: `Seu gasto seguro em dinheiro hoje é de até ${formatBRL(
         dailySafeToSpendCents
-      )}/dia preservando os fixos pendentes e sua meta mensal.`,
+      )}/dia preservando sua cota nos fixos pendentes e sua meta mensal.`,
     });
   }
 
@@ -215,9 +238,6 @@ export function computeSmartAdvisorMetrics(params: {
   };
 }
 
-/**
- * Simulador rápido "Posso comprar isso?" cruzando valor/parcelas com saldo livre e faturas futuras.
- */
 export function simulatePurchaseViability(params: {
   amountCents: number;
   installments: number;

@@ -2,13 +2,14 @@
 
 // ============================================================================
 // MODAL DE NOVO LANÇAMENTO (DESPESA / RECEITA / TRANSFERÊNCIA)
-// Suporta Pessoal, Dividido entre Casal, Terceiros (ex: Mãe) e Parcelas!
+// Inclui Vales/Flash na forma de pagamento e atalho inline `＋ Nova categoria`!
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
 import { getTodayISO } from '@/lib/domain/billing';
 import { formatBRL, splitCents, toCents } from '@/lib/domain/money';
 import type {
+  BenefitWalletItem,
   Category,
   CreateTransactionInput,
   CreditCard,
@@ -27,6 +28,11 @@ interface TransactionModalProps {
   categories: Category[];
   cards: CreditCard[];
   people: Person[];
+  benefits: BenefitWalletItem[];
+  onOpenQuickCategory: (
+    scope: ScopeType,
+    onCreated: (cat: Category) => void
+  ) => void;
   onClose: () => void;
   onSave: (
     input: Omit<CreateTransactionInput, 'household_id' | 'owner_id' | 'paid_by_user_id'>
@@ -40,6 +46,8 @@ export function TransactionModal({
   categories,
   cards,
   people,
+  benefits,
+  onOpenQuickCategory,
   onClose,
   onSave,
 }: TransactionModalProps) {
@@ -53,7 +61,6 @@ export function TransactionModal({
   const [cardId, setCardId] = useState<string>('');
   const [installmentTotal, setInstallmentTotal] = useState(1);
 
-  // Divisão entre pessoas (quando SHARED)
   const [splitType, setSplitType] = useState<SplitType>('EQUAL');
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
   const [singlePersonId, setSinglePersonId] = useState<string>('');
@@ -153,7 +160,6 @@ export function TransactionModal({
   return (
     <ModalSheet open={open} title="📝 Novo Lançamento" onClose={onClose}>
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
-        {/* Tipo */}
         <div className="grid grid-cols-3 gap-2">
           {(
             [
@@ -175,7 +181,6 @@ export function TransactionModal({
           ))}
         </div>
 
-        {/* Escopo: Pessoal Privado vs Compartilhado / Terceiros */}
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -228,7 +233,7 @@ export function TransactionModal({
           <input
             type="text"
             required
-            placeholder="Ex: Gasolina posto, Ração dos gatos, Compra da Mãe..."
+            placeholder="Ex: Gasolina posto, Supermercado no Flash, Compra da Mãe..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white"
@@ -237,10 +242,31 @@ export function TransactionModal({
 
         <div className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-1">
-            <label className="font-display text-xs text-cocoasoft">Categoria</label>
+            <div className="flex items-center justify-between">
+              <label className="font-display text-xs text-cocoasoft">Categoria</label>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenQuickCategory(scope, (created) => {
+                    setCategoryId(created.id);
+                  })
+                }
+                className="text-[11px] font-display text-cocoa underline hover:opacity-80"
+              >
+                ＋ Nova
+              </button>
+            </div>
             <select
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value === '__NEW__') {
+                  onOpenQuickCategory(scope, (created) => {
+                    setCategoryId(created.id);
+                  });
+                  return;
+                }
+                setCategoryId(e.target.value);
+              }}
               className="bg-paper border-2 border-cocoa rounded-2xl px-3 py-2.5 min-h-[46px] text-sm font-semibold outline-none focus:bg-white"
             >
               {categories
@@ -250,6 +276,7 @@ export function TransactionModal({
                     {c.emoji} {c.name}
                   </option>
                 ))}
+              <option value="__NEW__">＋ Nova categoria...</option>
             </select>
           </div>
 
@@ -264,11 +291,19 @@ export function TransactionModal({
               <option value="Pix">⚡ Pix</option>
               <option value="Débito">🏦 Débito</option>
               <option value="Dinheiro">💵 Dinheiro</option>
+              {benefits.length > 0 && (
+                <optgroup label="🎟️ Meus Vales / Carteiras">
+                  {benefits.map((b) => (
+                    <option key={b.id} value={b.name}>
+                      {b.emoji || '⚡'} {b.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </div>
         </div>
 
-        {/* Cartão e Parcelas */}
         {usesCard && (
           <div className="grid grid-cols-2 gap-2.5 bg-pastellavender/35 border-[1.5px] border-cocoa rounded-2xl p-3">
             <div className="flex flex-col gap-1">
@@ -293,7 +328,7 @@ export function TransactionModal({
                 onChange={(e) => setInstallmentTotal(Number(e.target.value))}
                 className="bg-white border-[1.5px] border-cocoa rounded-xl px-2.5 py-2 text-xs font-bold outline-none"
               >
-                {Array.from({ length: 18 }, (_, i) => i + 1).map((n) => (
+                {Array.from({ length: 24 }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
                     {n === 1 ? '1x (à vista na fatura)' : `${n}x parcelas`}
                   </option>
@@ -303,7 +338,6 @@ export function TransactionModal({
           </div>
         )}
 
-        {/* Divisão por Pessoa quando SHARED */}
         {scope === 'SHARED' && people.length > 0 && (
           <div className="bg-pastelbluelight/55 border-[1.5px] border-cocoa rounded-2xl p-3 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">

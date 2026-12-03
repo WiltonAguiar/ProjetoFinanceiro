@@ -1,26 +1,40 @@
 'use client';
 
 // ============================================================================
-// CHECKLIST MENSAL DE GASTOS E RECEITAS FIXAS (1 CLIQUE + VALOR VARIÁVEL)
+// CHECKLIST MENSAL DE GASTOS E RECEITAS FIXAS (1 CLIQUE + TRANSPARÊNCIA DE COTA)
+// - Em `👤 Meu Perfil`: destaca `Sua parte` (ex: R$ 900 • 50% de R$ 1.800)
+// - Em `💑 Compartilhado`: destaca `Valor Total` + `Wilton R$ 900 • Samily R$ 900`
 // ============================================================================
 
 import { useState } from 'react';
 import { APP_CONFIG } from '@/config/app.config';
 import { centsToReais, formatBRL, toCents } from '@/lib/domain/money';
-import type { RecurringChecklistItem, RecurringItem } from '@/types/finance';
+import { computeRecurringSplits } from '@/lib/domain/recurring';
+import type {
+  Person,
+  RecurringChecklistItem,
+  RecurringItem,
+  ScopeType,
+} from '@/types/finance';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StickerButton } from '@/components/ui/StickerButton';
 
 interface RecurringBillsCardProps {
+  viewScope: ScopeType;
   checklist: RecurringChecklistItem[];
+  people: Person[];
   onConfirmItem: (item: RecurringItem, overrideCents?: number) => Promise<void>;
+  onEditItem: (item: RecurringItem) => void;
   onDeleteItem: (id: string) => Promise<void>;
   onOpenNewRecurring: () => void;
 }
 
 export function RecurringBillsCard({
+  viewScope,
   checklist,
+  people,
   onConfirmItem,
+  onEditItem,
   onDeleteItem,
   onOpenNewRecurring,
 }: RecurringBillsCardProps) {
@@ -33,6 +47,7 @@ export function RecurringBillsCard({
   }
 
   const pendingCount = checklist.filter((c) => c.status !== 'PAID').length;
+  const personMap = new Map(people.map((p) => [p.id, p]));
 
   const handleOneClick = async (entry: RecurringChecklistItem) => {
     if (entry.item.is_variable_amount && variablePopoverId !== entry.item.id) {
@@ -59,12 +74,12 @@ export function RecurringBillsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg flex items-center gap-2 text-cocoa">
-            📌 Fixos &amp; Recorrentes do Mês
+            📌 {viewScope === 'PERSONAL' ? 'Meus Fixos & Minha Cota no Casal' : 'Contas Fixas do Casal'}
           </h2>
           <p className="text-xs font-semibold text-cocoasoft">
             {pendingCount === 0
               ? 'Tudo confirmado neste mês! 🎉'
-              : `${pendingCount} item(ns) aguardando confirmação (já reservados no saldo projetado)`}
+              : `${pendingCount} item(ns) aguardando confirmação (sua parte já está reservada no saldo projetado)`}
           </p>
         </div>
 
@@ -88,6 +103,29 @@ export function RecurringBillsCard({
             const isPaid = entry.status === 'PAID';
             const isOverdue = entry.status === 'OVERDUE';
             const isIncome = entry.item.type === 'RECEITA';
+            const isShared = entry.item.scope === 'SHARED';
+            const isBenefit = Boolean(entry.item.metadata?.is_benefit);
+
+            const coupleBreakdownLabel = entry.splitsPreview
+              .map((sp) => `${sp.personName} ${formatBRL(sp.shareCents)}`)
+              .join(' • ');
+
+            // Prévia recalculada ao vivo para conta variável
+            const previewOverrideCents =
+              variablePopoverId === entry.item.id
+                ? toCents(variableInputVal)
+                : entry.effectiveAmountCents;
+            const variableSplitPreview =
+              variablePopoverId === entry.item.id && isShared && previewOverrideCents > 0
+                ? computeRecurringSplits(entry.item, previewOverrideCents, people)
+                    .map(
+                      (s) =>
+                        `${personMap.get(s.person_id)?.name ?? 'Membro'}: ${formatBRL(
+                          s.share_cents
+                        )}`
+                    )
+                    .join(' • ')
+                : null;
 
             return (
               <div
@@ -103,9 +141,9 @@ export function RecurringBillsCard({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-display text-sm text-cocoa flex items-center gap-1.5 flex-wrap">
-                      <span>{isIncome ? '💰' : '🧾'}</span>
+                      <span>{isBenefit ? '🎟️' : isIncome ? '💰' : '🧾'}</span>
                       <span className="truncate">{entry.item.description}</span>
-                      {entry.item.scope === 'SHARED' && (
+                      {isShared && (
                         <span className="text-[10px] bg-pastelblue border border-cocoa rounded-full px-2 py-0.2">
                           💑 Casal
                         </span>
@@ -117,19 +155,44 @@ export function RecurringBillsCard({
                       )}
                     </div>
 
-                    <div className="text-xs font-bold text-cocoasoft mt-0.5 flex flex-wrap gap-2">
-                      <span>Dia {String(entry.item.due_day).padStart(2, '0')}</span>
-                      <span>•</span>
-                      <span className={isIncome ? 'text-green-700' : 'text-cocoa'}>
-                        Total: {formatBRL(entry.effectiveAmountCents)}
-                      </span>
-                      {entry.item.scope === 'SHARED' && (
-                        <span>(Sua cota: {formatBRL(entry.myShareCents)})</span>
-                      )}
-                    </div>
+                    {/* Transparência de valores conforme a aba ativa */}
+                    {viewScope === 'PERSONAL' && isShared ? (
+                      <div className="mt-1">
+                        <strong className="font-display text-sm sm:text-base text-cocoa">
+                          {formatBRL(entry.myShareCents)}
+                        </strong>
+                        <span className="block text-[11px] font-bold text-cocoasoft">
+                          Dia {String(entry.item.due_day).padStart(2, '0')} • 💑 Sua
+                          parte ({entry.myPercent}% de{' '}
+                          {formatBRL(entry.effectiveAmountCents)})
+                        </span>
+                      </div>
+                    ) : isShared ? (
+                      <div className="mt-1">
+                        <strong className="font-display text-sm sm:text-base text-cocoa">
+                          {formatBRL(entry.effectiveAmountCents)}
+                        </strong>
+                        <span className="block text-[11px] font-bold text-cocoasoft">
+                          Dia {String(entry.item.due_day).padStart(2, '0')}
+                          {coupleBreakdownLabel ? ` • ${coupleBreakdownLabel}` : ''}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-xs font-bold text-cocoasoft mt-1 flex flex-wrap gap-2 items-center">
+                        <span>Dia {String(entry.item.due_day).padStart(2, '0')}</span>
+                        <span>•</span>
+                        <strong
+                          className={`font-display text-sm ${
+                            isIncome ? 'text-green-700' : 'text-cocoa'
+                          }`}
+                        >
+                          {formatBRL(entry.effectiveAmountCents)}
+                        </strong>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     {isPaid ? (
                       <span className="inline-flex items-center gap-1 bg-pastelmint border border-cocoa rounded-full px-2.5 py-1 font-display text-xs text-cocoa">
                         ✅ Pago
@@ -145,51 +208,67 @@ export function RecurringBillsCard({
                         {confirmingId === entry.item.id
                           ? '...'
                           : isOverdue
-                          ? '⚠️ Venceu • Confirmar'
+                          ? '⚠️ Confirmar'
                           : '✅ Confirmar'}
                       </StickerButton>
                     )}
 
                     <button
                       type="button"
+                      title="Editar conta fixa e divisão"
+                      onClick={() => onEditItem(entry.item)}
+                      className="text-xs font-bold text-cocoasoft hover:text-cocoa px-1 py-1"
+                    >
+                      ✏️
+                    </button>
+
+                    <button
+                      type="button"
                       title="Excluir recorrência"
                       onClick={() => void onDeleteItem(entry.item.id)}
-                      className="text-xs font-bold text-cocoamuted hover:text-red-700 px-1.5 py-1"
+                      className="text-xs font-bold text-cocoamuted hover:text-red-700 px-1 py-1"
                     >
                       ✕
                     </button>
                   </div>
                 </div>
 
-                {/* Micro-popover para ajustar valor exato de conta variável (ex: Luz / Água) */}
+                {/* Micro-popover para conta variável com prévia recalculada das cotas */}
                 {variablePopoverId === entry.item.id && !isPaid && (
-                  <div className="bg-white border-2 border-cocoa rounded-xl p-2.5 flex items-center gap-2 mt-1">
-                    <label className="text-xs font-display text-cocoasoft shrink-0">
-                      Valor exato (R$):
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={variableInputVal}
-                      onChange={(e) => setVariableInputVal(e.target.value)}
-                      className="w-28 bg-paper border-[1.5px] border-cocoa rounded-lg px-2 py-1 text-xs font-bold outline-none"
-                    />
-                    <StickerButton
-                      variant="mint"
-                      size="sm"
-                      onClick={() => void handleOneClick(entry)}
-                      className="!px-3 !py-1 !min-h-[32px] !text-xs"
-                    >
-                      Lançar
-                    </StickerButton>
-                    <button
-                      type="button"
-                      onClick={() => setVariablePopoverId(null)}
-                      className="text-xs font-bold text-cocoamuted px-1"
-                    >
-                      Cancelar
-                    </button>
+                  <div className="bg-white border-2 border-cocoa rounded-xl p-2.5 flex flex-col gap-2 mt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="text-xs font-display text-cocoasoft shrink-0">
+                        Valor exato da fatura neste mês (R$):
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={variableInputVal}
+                        onChange={(e) => setVariableInputVal(e.target.value)}
+                        className="w-28 bg-paper border-[1.5px] border-cocoa rounded-lg px-2 py-1 text-xs font-bold outline-none"
+                      />
+                      <StickerButton
+                        variant="mint"
+                        size="sm"
+                        onClick={() => void handleOneClick(entry)}
+                        className="!px-3 !py-1 !min-h-[32px] !text-xs"
+                      >
+                        Confirmar
+                      </StickerButton>
+                      <button
+                        type="button"
+                        onClick={() => setVariablePopoverId(null)}
+                        className="text-xs font-bold text-cocoamuted px-1"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                    {variableSplitPreview && (
+                      <p className="text-[11px] font-bold text-cocoasoft">
+                        ⚖️ Divisão recalculada: {variableSplitPreview}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

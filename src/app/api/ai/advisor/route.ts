@@ -1,7 +1,7 @@
 // ============================================================================
 // ROUTE HANDLER: POST /api/ai/advisor
-// Envia resumo numérico compacto já calculado em TypeScript para o Gemini gerar
-// 3 dicas práticas sob demanda e salva em `insights_cache` no Supabase!
+// Envia resumo numérico compacto já calculado em TypeScript (incluindo vales/Flash
+// separados do caixa em dinheiro!) para o Gemini gerar 3 dicas práticas com cache!
 // ============================================================================
 
 import { NextResponse } from 'next/server';
@@ -15,6 +15,7 @@ import {
 import { formatBRL } from '@/lib/domain/money';
 import { buildRecurringChecklist } from '@/lib/domain/recurring';
 import {
+  calculateBenefitBalances,
   computeCategoryBreakdown,
   computeFuture6MonthsInvoices,
   computePersonalSummary,
@@ -77,6 +78,7 @@ export async function POST(request: Request) {
 
     const myPerson =
       people.find((p) => p.linked_user_id === profile.user_id) ?? null;
+    const userBenefits = profile.benefits ?? [];
     const monthTransactions = allTransactions.filter(
       (t) => t.billing_month === selectedMonth
     );
@@ -91,6 +93,14 @@ export async function POST(request: Request) {
       couplePeople: people,
     });
 
+    const benefitBalances = calculateBenefitBalances({
+      benefits: userBenefits,
+      transactions: allTransactions,
+      recurringItems,
+      currentUserId: profile.user_id,
+      currentMonth: selectedMonth,
+    });
+
     const personalSummary = computePersonalSummary({
       monthTransactions,
       recurringChecklist: checklist,
@@ -99,6 +109,7 @@ export async function POST(request: Request) {
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       couplePeople: people,
+      userBenefits,
     });
 
     const sharedSummary = computeSharedSummary({
@@ -121,6 +132,7 @@ export async function POST(request: Request) {
     const futureInvoices = computeFuture6MonthsInvoices({
       allTransactions,
       selectedMonth,
+      viewScope: scope,
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       people,
@@ -147,6 +159,7 @@ export async function POST(request: Request) {
       myUserId: profile.user_id,
       myPersonId: myPerson?.id ?? null,
       couplePeople: people,
+      benefitBalances,
     });
 
     const pinnedGoalObj =
@@ -182,6 +195,14 @@ export async function POST(request: Request) {
           ? personalSummary.pendingFixedExpenseCents
           : sharedSummary.pendingSharedFixedExpenseCents
       ),
+      benefitWallets:
+        scope === 'PERSONAL'
+          ? benefitBalances.map((bb) => ({
+              name: bb.benefit.name,
+              remainingBRL: formatBRL(bb.remainingCents),
+              spentBRL: formatBRL(bb.spentMonthCents),
+            }))
+          : undefined,
       topCategories: breakdown.slice(0, 4).map((c) => ({
         name: c.name,
         spentBRL: formatBRL(c.spentCents),

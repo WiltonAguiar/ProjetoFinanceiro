@@ -2,20 +2,34 @@
 
 // ============================================================================
 // MODAL DE CADASTRO DE PESSOAS EXTERNAS SEM LOGIN (MÃE, PAI, IRMÃO...)
+// Suporta callback `onSaved` para auto-selecionar na barra inteligente!
 // ============================================================================
 
 import React, { useState } from 'react';
 import { APP_CONFIG } from '@/config/app.config';
+import type { Person } from '@/types/finance';
 import { ModalSheet } from '@/components/ui/ModalSheet';
 import { StickerButton } from '@/components/ui/StickerButton';
 
 interface PersonModalProps {
   open: boolean;
+  zIndexClass?: string;
   onClose: () => void;
-  onSave: (input: { name: string; emoji: string; color: string }) => Promise<void>;
+  onSave: (input: {
+    name: string;
+    emoji: string;
+    color: string;
+  }) => Promise<Person | null>;
+  onSaved?: (person: Person) => void;
 }
 
-export function PersonModal({ open, onClose, onSave }: PersonModalProps) {
+export function PersonModal({
+  open,
+  zIndexClass = 'z-[65]',
+  onClose,
+  onSave,
+  onSaved,
+}: PersonModalProps) {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('👩');
   const [color, setColor] = useState('#FFD8BE');
@@ -26,7 +40,14 @@ export function PersonModal({ open, onClose, onSave }: PersonModalProps) {
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await onSave({ name: name.trim(), emoji: emoji.trim() || '👤', color });
+      const created = await onSave({
+        name: name.trim(),
+        emoji: emoji.trim() || '👤',
+        color,
+      });
+      if (created && onSaved) {
+        onSaved(created);
+      }
       setName('');
       onClose();
     } finally {
@@ -39,6 +60,7 @@ export function PersonModal({ open, onClose, onSave }: PersonModalProps) {
       open={open}
       title="👤 Cadastrar Pessoa para Faturas"
       onClose={onClose}
+      zIndexClass={zIndexClass}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
         <p className="text-xs font-semibold text-cocoasoft bg-pastelyellowlight border border-cocoa rounded-xl p-2.5">

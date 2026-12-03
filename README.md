@@ -15,8 +15,15 @@ Aplicação web **Full-Stack, Mobile-First (PWA) e 100% Modular** para gestão f
 
 ---
 
-## 🚀 1. Configurar o Banco de Dados no Supabase
+## 🚀 1. Configurar ou Atualizar o Banco de Dados no Supabase
 
+### A) Projeto já existente em produção (Migração segura sem perder dados)
+Se o seu banco no Supabase **já possui contas e lançamentos** (ex: Wilton e Samily já criados):
+1. No menu lateral do Supabase, clique em **SQL Editor → New Query**.
+2. Copie todo o conteúdo do arquivo [`supabase/migrations/20261202_onboarding_benefits_categories_and_splits_fix.sql`](./supabase/migrations/20261202_onboarding_benefits_categories_and_splits_fix.sql), cole no editor e clique em **Run**.
+   - O script é **100% idempotente** e adiciona suporte ao **Onboarding Inicial**, **Carteira de Benefícios / Flash separado do salário**, **Gerenciador Completo de Categorias (RLS + Realtime)** e **corrige o vínculo e as cotas 50/50 das contas compartilhadas**.
+
+### B) Projeto novo do zero
 1. Crie uma conta e um novo projeto gratuito em [supabase.com](https://supabase.com).
 2. *(Dica para facilitar o login imediato)*: No menu lateral do Supabase, vá em **Authentication → Providers → Email** e desmarque **"Confirm email"** (assim vocês entram direto ao criar a conta).
 3. No menu lateral, clique em **SQL Editor → New Query**.
@@ -24,7 +31,7 @@ Aplicação web **Full-Stack, Mobile-First (PWA) e 100% Modular** para gestão f
    - O script é **100% idempotente** e configura todas as 11 tabelas, RLS estrito, as 3 funções RPC e o Realtime.
 5. Vá em **Project Settings → API** e copie:
    - `Project URL` (`NEXT_PUBLIC_SUPABASE_URL`)
-   - `anon public` key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+   - `anon public` / `Publishable` key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`)
 
 ---
 
@@ -84,6 +91,10 @@ Quer personalizar qualquer detalhe no futuro sem quebrar nada? Consulte exatamen
 | **Trocar fontes (`Fredoka` / `Quicksand`)** | [`src/app/layout.tsx`](./src/app/layout.tsx) |
 | **Trocar adesivos SVG por fotos reais PNG de vocês e dos gatos** | Coloque as fotos em [`public/stickers/`](./public/stickers/) e edite [`src/config/stickers.config.ts`](./src/config/stickers.config.ts) |
 | **Ligar / desligar módulos inteiros (Feature Flags), textos padrão ou presets de CDI** | [`src/config/app.config.ts`](./src/config/app.config.ts) |
+| **Personalizar o Onboarding Inicial (Salário, Vales/Flash, Cartão e Fixos)** | [`src/components/modals/OnboardingWizardModal.tsx`](./src/components/modals/OnboardingWizardModal.tsx) e [`src/lib/repositories/profile.repo.ts`](./src/lib/repositories/profile.repo.ts) |
+| **Gerenciar Categorias, cores pastel e palavras-chave** | [`src/components/modals/CategoryManagerModal.tsx`](./src/components/modals/CategoryManagerModal.tsx) e [`src/components/modals/CategoryModal.tsx`](./src/components/modals/CategoryModal.tsx) |
+| **Ajustar barra híbrida (IA + Manual Rápido + seletores fixáveis)** | [`src/components/dashboard/SmartCommandBar.tsx`](./src/components/dashboard/SmartCommandBar.tsx) |
+| **Ajustar cálculo de Vales / Cartão Flash separados do dinheiro** | [`src/lib/domain/summary.ts`](./src/lib/domain/summary.ts) (`calculateBenefitBalances`) e [`src/components/dashboard/KpiCarousel.tsx`](./src/components/dashboard/KpiCarousel.tsx) |
 | **Ajustar os 4 gráficos nativos interativos (Recharts)** | [`src/components/dashboard/AnalyticsPanel.tsx`](./src/components/dashboard/AnalyticsPanel.tsx) |
 | **Ajustar regras de checklist de contas fixas mensais** | [`src/lib/domain/recurring.ts`](./src/lib/domain/recurring.ts) e [`src/components/dashboard/RecurringBillsCard.tsx`](./src/components/dashboard/RecurringBillsCard.tsx) |
 | **Ajustar regras de divisão em centavos (`splitCents`) ou formatação BRL** | [`src/lib/domain/money.ts`](./src/lib/domain/money.ts) |

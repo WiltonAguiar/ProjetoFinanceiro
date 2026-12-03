@@ -23,6 +23,7 @@ export const APP_CONFIG = {
     enableSmartAdvisor: true,
     enableStatementImport: true,
     enableScrapbookBackground: true,
+    enableOnboardingWizard: true,
   },
 
   defaults: {
@@ -30,6 +31,22 @@ export const APP_CONFIG = {
     personalMonthlyGoalCents: 100000, // R$ 1.000,00
     sharedMonthlyGoalCents: 150000, // R$ 1.500,00
     paymentMethods: ['Pix', 'Crédito', 'Débito', 'Dinheiro'],
+    popularCategoryEmojis: [
+      '🐾',
+      '🛒',
+      '🍔',
+      '🏠',
+      '💊',
+      '🚗',
+      '🎬',
+      '✈️',
+      '🎓',
+      '🏋️',
+      '👕',
+      '🎁',
+      '💡',
+      '💰',
+    ],
     pastelPalette: [
       { label: 'Rosa Doce', hex: '#F8BBD0' },
       { label: 'Menta Pastel', hex: '#B2DFDB' },
@@ -37,6 +54,8 @@ export const APP_CONFIG = {
       { label: 'Azul Nuvem', hex: '#D6E6F2' },
       { label: 'Pêssego', hex: '#FFD8BE' },
       { label: 'Lavanda', hex: '#E1D5E7' },
+      { label: 'Verde Chá', hex: '#DCEDC8' },
+      { label: 'Coral Suave', hex: '#FFCCBC' },
     ],
   },
 
@@ -74,8 +93,8 @@ export const APP_CONFIG = {
       example: 'R$ 50 de gasolina no Nubank, metade pra mim e metade pra Samily',
     },
     {
-      label: '🐱 Ração R$ 145 pix casal',
-      example: 'Ração dos gatos R$ 145 no pix dividido pro casal',
+      label: '⚡ Mercado R$ 280 no Flash',
+      example: 'Supermercado R$ 280 no cartão Flash',
     },
     {
       label: '👩 R$ 500 da Mãe no Nubank',
@@ -86,8 +105,8 @@ export const APP_CONFIG = {
       example: 'Guardei R$ 400 na Eurotrip 2028',
     },
     {
-      label: '🔎 Quanto a Mãe deve?',
-      example: 'Quanto a Mãe deve no cartão neste mês?',
+      label: '🏷️ Criar categoria Academia',
+      example: 'Criar categoria Academia pessoal com limite de R$ 200',
     },
   ],
 } as const;

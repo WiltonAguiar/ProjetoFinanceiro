@@ -9,6 +9,7 @@ interface ModalSheetProps {
   onClose: () => void;
   children: React.ReactNode;
   maxWidthClass?: string;
+  zIndexClass?: string;
 }
 
 export function ModalSheet({
@@ -17,6 +18,7 @@ export function ModalSheet({
   onClose,
   children,
   maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
 }: ModalSheetProps) {
   useEffect(() => {
     if (!open) return;
@@ -31,7 +33,7 @@ export function ModalSheet({
 
   return (
     <div
-      className="fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] z-50 flex items-end md:items-center justify-center md:p-5"
+      className={`fixed inset-0 bg-cocoa/45 backdrop-blur-[2px] ${zIndexClass} flex items-end md:items-center justify-center md:p-5`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
