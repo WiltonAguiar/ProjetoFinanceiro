@@ -11,7 +11,7 @@ Aplicação web **Full-Stack, Mobile-First (PWA) e 100% Modular** para gestão f
 3. **💳 Cartões & Faturas por Pessoa (incluindo Terceiros):** Cadastre cartões e pessoas sem login (ex: **"Mãe"**, **"Pai"**, **"Irmão"**). Compras da Mãe aparecem quebradas na fatura do cartão com parcelas (`1/5`), marcação de pago e **botão para copiar resumo formatado para WhatsApp**, sem jamais descontar do seu salário!
 4. **📌 Gastos & Receitas Fixas (Checklist 1 Clique):** Cadastre aluguel, salário, internet, luz/água (com suporte a valor variável) e confirme todo mês com 1 clique. Os fixos pendentes já ficam reservados no **Saldo Livre Projetado**.
 5. **🐷 Metas & Cofrinhos Inteligentes (ex: Eurotrip 2028):** Sugestão automática de quanto cada perfil consegue guardar por mês (usando RPC segura que **nunca revela salário nem gastos privados**) + **Simulador interativo até o prazo** com juros compostos (CDI/Caixinha) e gráfico Recharts.
-6. **🎙️ Voz Real + Texto + 4 Gráficos Nativos + Assistente Híbrido:** Gravação real via `MediaRecorder` enviada ao Gemini (`gemini-3.8-flash` com fallback automático para `gemini-3.5-flash`), 4 gráficos nativos interativos em Recharts (clique nas barras para filtrar!), *Safe-to-Spend* diário instantâneo (0 tokens) e consultor IA sob demanda com cache.
+6. **🎙️ Voz Real + Texto + 4 Gráficos Nativos + Assistente Híbrido:** Gravação real via `MediaRecorder` enviada ao Gemini (`gemini-3.1-flash-lite` com fallback automático e timeout anti-travamento), 4 gráficos nativos interativos em Recharts (clique nas barras para filtrar!), *Safe-to-Spend* diário instantâneo (0 tokens) e consultor IA sob demanda com cache.
 
 ---
 
@@ -20,8 +20,8 @@ Aplicação web **Full-Stack, Mobile-First (PWA) e 100% Modular** para gestão f
 ### A) Projeto já existente em produção (Migração segura sem perder dados)
 Se o seu banco no Supabase **já possui contas e lançamentos** (ex: Wilton e Samily já criados):
 1. No menu lateral do Supabase, clique em **SQL Editor → New Query**.
-2. Copie todo o conteúdo do arquivo [`supabase/migrations/20261202_onboarding_benefits_categories_and_splits_fix.sql`](./supabase/migrations/20261202_onboarding_benefits_categories_and_splits_fix.sql), cole no editor e clique em **Run**.
-   - O script é **100% idempotente** e adiciona suporte ao **Onboarding Inicial**, **Carteira de Benefícios / Flash separado do salário**, **Gerenciador Completo de Categorias (RLS + Realtime)** e **corrige o vínculo e as cotas 50/50 das contas compartilhadas**.
+2. Copie todo o conteúdo dos arquivos de migração em [`supabase/migrations/`](./supabase/migrations/) (`20261202_onboarding_benefits_categories_and_splits_fix.sql` e `20261203_recurring_installments.sql`), cole no editor e clique em **Run**.
+   - Os scripts são **100% idempotentes** e adicionam suporte ao **Onboarding Inicial**, **Carteira de Benefícios / Flash separado do salário**, **Gerenciador Completo de Categorias (RLS + Realtime)**, **Contas Fixas Parceladas** e **correção do vínculo e das cotas 50/50 das contas compartilhadas**.
 
 ### B) Projeto novo do zero
 1. Crie uma conta e um novo projeto gratuito em [supabase.com](https://supabase.com).
@@ -76,7 +76,7 @@ Acesse `http://localhost:3000`. No celular, abra no Chrome (Android) ou Safari (
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `GEMINI_API_KEY`
-   - `GEMINI_MODEL` (`gemini-3.8-flash`)
+   - `GEMINI_MODEL` (`gemini-3.1-flash-lite`)
 4. Clique em **Deploy**!
 
 ---

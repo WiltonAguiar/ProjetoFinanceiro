@@ -44,11 +44,13 @@ export async function createTransactionWithInstallmentsRepo(
   card: Pick<CreditCard, 'closing_day'> | null,
   client: SupabaseClient = createSupabaseBrowserClient()
 ): Promise<Transaction[]> {
+  const isSingleExplicitMonth = Boolean(input.explicit_billing_month);
+
   const plan = generateInstallmentsPlan({
     totalAmountCents: input.amount_cents,
-    installmentTotal: input.installment_total ?? 1,
+    installmentTotal: isSingleExplicitMonth ? 1 : input.installment_total ?? 1,
     purchaseDateISO: input.date,
-    card,
+    card: isSingleExplicitMonth ? null : card,
     splitType: input.split_type,
     baseSplits: input.splits,
   });
@@ -59,12 +61,22 @@ export async function createTransactionWithInstallmentsRepo(
     scope: input.scope,
     paid_by_user_id: input.paid_by_user_id,
     card_id: input.card_id ?? null,
-    recurring_item_id: idx === 0 ? input.recurring_item_id ?? null : null,
+    recurring_item_id: input.recurring_item_id ?? null,
     status: input.status ?? 'PAGO',
-    billing_month: entry.billing_month,
+    billing_month:
+      isSingleExplicitMonth && input.explicit_billing_month
+        ? input.explicit_billing_month
+        : entry.billing_month,
     installment_group_id: entry.installment_group_id,
-    installment_number: entry.installment_number,
-    installment_total: entry.installment_total,
+    installment_number:
+      isSingleExplicitMonth && input.installment_number !== undefined
+        ? input.installment_number
+        : entry.installment_number,
+    installment_total: isSingleExplicitMonth
+      ? input.installment_total && input.installment_total > 1
+        ? input.installment_total
+        : null
+      : entry.installment_total,
     split_type: input.split_type,
     date: entry.date,
     type: input.type,

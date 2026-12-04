@@ -69,6 +69,7 @@ import {
   createRecurringItemRepo,
   deleteRecurringItemRepo,
   listRecurringItemsRepo,
+  syncRecurringCardInstallmentsRepo,
   updateRecurringItemRepo,
 } from '@/lib/repositories/recurring.repo';
 import {
@@ -612,10 +613,29 @@ export function useFinanceDashboard() {
     payment_method: string;
     split_type: SplitType;
     default_splits: DefaultSplitRule[];
+    installment_total?: number | null;
+    start_month?: string | null;
+    first_active_month?: string | null;
+    sync_card_installments?: boolean;
+    first_installment_remainder_cents?: number;
   }) => {
     if (!profile || !household) return;
+    const isInstallment = Boolean(
+      input.installment_total && input.installment_total > 1
+    );
+
     if (input.id) {
-      await updateRecurringItemRepo(input.id, {
+      const existing = recurringItems.find((r) => r.id === input.id);
+      const nextMeta: Record<string, unknown> = {
+        ...(existing?.metadata ?? {}),
+      };
+      if (isInstallment && input.first_active_month) {
+        nextMeta.first_active_month = input.first_active_month;
+      } else if (!isInstallment) {
+        delete nextMeta.first_active_month;
+      }
+
+      const updated = await updateRecurringItemRepo(input.id, {
         scope: input.scope,
         type: input.type,
         description: input.description,
@@ -627,15 +647,64 @@ export function useFinanceDashboard() {
         payment_method: input.payment_method,
         split_type: input.split_type,
         default_splits: input.default_splits,
+        installment_total: isInstallment ? input.installment_total ?? null : null,
+        start_month: isInstallment ? input.start_month ?? selectedMonth : null,
+        metadata: nextMeta,
       });
-      showToast(`📌 Conta fixa "${input.description}" atualizada!`);
+
+      await syncRecurringCardInstallmentsRepo({
+        item: updated,
+        fromMonth: input.first_active_month ?? selectedMonth,
+        paidByUserId: profile.user_id,
+        couplePeople: people,
+        firstInstallmentRemainderCents: input.first_installment_remainder_cents,
+        enableCardSync: Boolean(isInstallment && input.sync_card_installments),
+      });
+
+      showToast(
+        isInstallment
+          ? `🔢 "${input.description}" (${input.installment_total}x) atualizada!`
+          : `📌 Conta fixa "${input.description}" atualizada!`
+      );
     } else {
-      await createRecurringItemRepo({
-        ...input,
+      const created = await createRecurringItemRepo({
+        scope: input.scope,
+        type: input.type,
+        description: input.description,
+        amount_cents: input.amount_cents,
+        is_variable_amount: input.is_variable_amount,
+        due_day: input.due_day,
+        category_id: input.category_id,
+        card_id: input.card_id,
+        payment_method: input.payment_method,
+        split_type: input.split_type,
+        default_splits: input.default_splits,
+        installment_total: isInstallment ? input.installment_total ?? null : null,
+        start_month: isInstallment ? input.start_month ?? selectedMonth : null,
+        metadata:
+          isInstallment && input.first_active_month
+            ? { first_active_month: input.first_active_month }
+            : {},
         household_id: household.id,
         owner_id: profile.user_id,
       });
-      showToast(`📌 Conta fixa "${input.description}" salva!`);
+
+      if (isInstallment && input.sync_card_installments && created.card_id) {
+        await syncRecurringCardInstallmentsRepo({
+          item: created,
+          fromMonth: input.first_active_month ?? selectedMonth,
+          paidByUserId: profile.user_id,
+          couplePeople: people,
+          firstInstallmentRemainderCents: input.first_installment_remainder_cents,
+          enableCardSync: true,
+        });
+      }
+
+      showToast(
+        isInstallment
+          ? `🔢 "${input.description}" (${input.installment_total}x) adicionada aos fixos!`
+          : `📌 Conta fixa "${input.description}" salva!`
+      );
     }
     await loadWorkspaceData(true);
   };
@@ -908,6 +977,8 @@ export function useFinanceDashboard() {
   const handleRequestAIAdvisor = async () => {
     if (!profile) return;
     setAdvisorLoading(true);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 26000);
     try {
       const res = await fetch('/api/ai/advisor', {
         method: 'POST',
@@ -916,17 +987,30 @@ export function useFinanceDashboard() {
           scope: viewScope,
           selectedMonth,
         }),
+        signal: ac.signal,
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || 'Erro ao consultar IA');
+      const rawText = await res.text();
+      let json: { payload?: InsightsCachePayload; error?: string } | null = null;
+      try {
+        json = JSON.parse(rawText);
+      } catch {
+        throw new Error('A IA demorou para responder. Tente novamente em instantes.');
       }
-      setAiAdvisorCache(json.payload as InsightsCachePayload);
+      if (!res.ok || !json?.payload) {
+        throw new Error(json?.error || 'Erro ao consultar IA');
+      }
+      setAiAdvisorCache(json.payload);
       showToast('✨ Dicas personalizadas atualizadas pela IA!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha na consulta de IA';
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'A consulta de dicas excedeu o tempo limite. Tente novamente!'
+        : err instanceof Error
+        ? err.message
+        : 'Falha na consulta de IA';
       showToast(`⚠️ ${msg}`, true);
     } finally {
+      clearTimeout(timer);
       setAdvisorLoading(false);
     }
   };

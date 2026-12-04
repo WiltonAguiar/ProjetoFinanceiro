@@ -139,6 +139,8 @@ export interface RecurringItem {
   payment_method: string;
   split_type: SplitType;
   default_splits: DefaultSplitRule[];
+  installment_total?: number | null;
+  start_month?: string | null;
   is_active: boolean;
   metadata: Record<string, unknown>;
   created_at: string;
@@ -259,7 +261,9 @@ export interface CreateTransactionInput {
   category_id: string | null;
   description: string;
   amount_cents: number;
+  installment_number?: number | null;
   installment_total?: number;
+  explicit_billing_month?: string;
   payment_method: string;
   source?: string;
   dedup_hash?: string | null;
@@ -285,6 +289,9 @@ export interface RecurringChecklistItem {
     shareCents: number;
   }>;
   daysUntilDue: number;
+  installmentNumber: number | null;
+  installmentTotal: number | null;
+  isStandaloneCardInstallment?: boolean;
 }
 
 export interface CategorySpendItem {

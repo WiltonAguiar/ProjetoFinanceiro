@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS public.recurring_items (
   payment_method TEXT NOT NULL DEFAULT 'Pix',
   split_type TEXT NOT NULL DEFAULT 'EQUAL' CHECK (split_type IN ('EQUAL', 'PERCENTAGE', 'EXACT', 'SINGLE_PERSON')),
   default_splits JSONB NOT NULL DEFAULT '[]'::jsonb,
+  installment_total INTEGER NULL CHECK (installment_total IS NULL OR installment_total >= 1),
+  start_month TEXT NULL,
   is_active BOOLEAN NOT NULL DEFAULT true,
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -617,6 +619,40 @@ END;
 $$;
 
 -- 4.3 Capacidade Mensal Estimada para Metas (Privacy-Safe: NUNCA expõe salário ou gastos privados)
+CREATE OR REPLACE FUNCTION public.is_recurring_active_in_month(
+  p_installment_total INTEGER,
+  p_start_month TEXT,
+  p_target_month TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  v_sy INT;
+  v_sm INT;
+  v_ty INT;
+  v_tm INT;
+  v_inst_num INT;
+BEGIN
+  IF p_installment_total IS NULL OR p_installment_total <= 1 OR p_start_month IS NULL THEN
+    RETURN true;
+  END IF;
+
+  v_sy := NULLIF(split_part(p_start_month, '-', 1), '')::INT;
+  v_sm := NULLIF(split_part(p_start_month, '-', 2), '')::INT;
+  v_ty := NULLIF(split_part(p_target_month, '-', 1), '')::INT;
+  v_tm := NULLIF(split_part(p_target_month, '-', 2), '')::INT;
+
+  IF v_sy IS NULL OR v_sm IS NULL OR v_ty IS NULL OR v_tm IS NULL THEN
+    RETURN true;
+  END IF;
+
+  v_inst_num := ((v_ty - v_sy) * 12 + (v_tm - v_sm)) + 1;
+  RETURN v_inst_num >= 1 AND v_inst_num <= p_installment_total;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.get_household_goal_capacity()
 RETURNS TABLE (
   user_id UUID,
@@ -730,7 +766,10 @@ BEGIN
         END
       ), 0) INTO v_rec_in
       FROM public.recurring_items r
-      WHERE r.household_id = v_household_id AND r.is_active = true AND r.type = 'RECEITA';
+      WHERE r.household_id = v_household_id
+        AND r.is_active = true
+        AND r.type = 'RECEITA'
+        AND public.is_recurring_active_in_month(r.installment_total, r.start_month, v_current_month);
 
       SELECT COALESCE(SUM(
         CASE
@@ -740,7 +779,10 @@ BEGIN
         END
       ), 0) INTO v_rec_out
       FROM public.recurring_items r
-      WHERE r.household_id = v_household_id AND r.is_active = true AND r.type = 'DESPESA';
+      WHERE r.household_id = v_household_id
+        AND r.is_active = true
+        AND r.type = 'DESPESA'
+        AND public.is_recurring_active_in_month(r.installment_total, r.start_month, v_current_month);
 
       -- Saldo líquido já lançado no mês atual (caso ainda não tenha cadastrado salários em fixos)
       SELECT COALESCE(SUM(

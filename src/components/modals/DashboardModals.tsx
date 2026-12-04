@@ -48,6 +48,7 @@ export function DashboardModals({ ctrl }: { ctrl: DashboardController }) {
         <RecurringModal
           open={ctrl.activeModal === 'RECURRING'}
           defaultScope={ctrl.viewScope}
+          selectedMonth={ctrl.selectedMonth}
           editingItem={ctrl.editingRecurring}
           categories={ctrl.categories}
           cards={ctrl.cards}

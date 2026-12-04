@@ -219,6 +219,8 @@ export function SmartCommandBar({
     if (!commandText || busy) return;
 
     setBusy(true);
+    const ac = new AbortController();
+    const clientTimer = setTimeout(() => ac.abort(), 26000);
     try {
       const manualOverrides = buildManualOverrides();
       const res = await fetch('/api/ai/command', {
@@ -230,10 +232,23 @@ export function SmartCommandBar({
           selectedMonth,
           manualOverrides,
         }),
+        signal: ac.signal,
       });
-      const data = (await res.json()) as SmartCommandResponse & { error?: string };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Não foi possível interpretar o comando.');
+
+      const rawText = await res.text();
+      let data: (SmartCommandResponse & { error?: string }) | null = null;
+      try {
+        data = JSON.parse(rawText) as SmartCommandResponse & { error?: string };
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? 'A IA demorou demais para responder. Tente novamente ou use o Manual Rápido.'
+            : 'Resposta inválida do servidor ao processar comando.'
+        );
+      }
+
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não foi possível interpretar o comando.');
       }
 
       setAiResponse(data);
@@ -249,15 +264,23 @@ export function SmartCommandBar({
         onToast(`✨ ${data.title}`);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao processar comando';
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'A resposta da IA excedeu o tempo limite. Tente de novo ou use o Manual Rápido!'
+        : err instanceof Error
+        ? err.message
+        : 'Erro ao processar comando';
       onToast(`⚠️ ${msg}`, true);
     } finally {
+      clearTimeout(clientTimer);
       setBusy(false);
     }
   };
 
   const submitAudioBlob = async (blob: Blob, mimeType: string) => {
     setBusy(true);
+    const ac = new AbortController();
+    const clientTimer = setTimeout(() => ac.abort(), 28000);
     try {
       const manualOverrides = buildManualOverrides();
       const formData = new FormData();
@@ -270,10 +293,23 @@ export function SmartCommandBar({
       const res = await fetch('/api/ai/command', {
         method: 'POST',
         body: formData,
+        signal: ac.signal,
       });
-      const data = (await res.json()) as SmartCommandResponse & { error?: string };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Não consegui interpretar o áudio.');
+
+      const rawText = await res.text();
+      let data: (SmartCommandResponse & { error?: string }) | null = null;
+      try {
+        data = JSON.parse(rawText) as SmartCommandResponse & { error?: string };
+      } catch {
+        throw new Error(
+          res.status === 504
+            ? 'O áudio demorou demais para ser processado. Tente um áudio mais curto!'
+            : 'Resposta inválida ao processar áudio.'
+        );
+      }
+
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Não consegui interpretar o áudio.');
       }
 
       setAiResponse(data);
@@ -288,9 +324,15 @@ export function SmartCommandBar({
         onToast(`🎙️ "${data.transcript}" • Registrado!`);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha ao enviar áudio';
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'O envio do áudio excedeu o tempo limite. Tente novamente!'
+        : err instanceof Error
+        ? err.message
+        : 'Falha ao enviar áudio';
       onToast(`⚠️ ${msg}`, true);
     } finally {
+      clearTimeout(clientTimer);
       setBusy(false);
     }
   };

@@ -58,6 +58,7 @@ export interface AICommandStructuredOutput {
     description: string;
     amount_reais: number;
     due_day: number;
+    installment_total?: number;
     is_variable_amount?: boolean;
     category_name?: string;
     card_name?: string;

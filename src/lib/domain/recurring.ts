@@ -1,6 +1,7 @@
 // ============================================================================
-// DOMÍNIO PURO: GASTOS E RECEITAS FIXAS (RECORRENTES)
-// Garante que nenhuma conta `SHARED` desconte 100% de um único salário por erro!
+// DOMÍNIO PURO: GASTOS E RECEITAS FIXAS (CONTÍNUAS + PARCELADAS + CARTÃO)
+// Garante que nenhuma conta `SHARED` desconte 100% de um único salário por erro
+// e integra compras parceladas sem jamais duplicar valores no saldo!
 // ============================================================================
 
 import type {
@@ -11,9 +12,85 @@ import type {
   ScopeType,
   Transaction,
 } from '@/types/finance';
-import { getCurrentYearMonth } from './billing';
+import { addMonthsToYearMonth, getCurrentYearMonth } from './billing';
 import { splitCents } from './money';
 import { normalizeText } from './rules';
+
+export interface RecurringInstallmentInfo {
+  installmentNumber: number;
+  installmentTotal: number;
+  startMonth: string;
+  endMonth: string;
+  isActiveInMonth: boolean;
+  remainingAfterThisMonth: number;
+}
+
+/**
+ * Diferença em meses entre dois `YYYY-MM` (`targetYm - startYm`).
+ */
+export function diffYearMonths(startYm: string, targetYm: string): number {
+  const [sy, sm] = startYm.split('-').map(Number);
+  const [ty, tm] = targetYm.split('-').map(Number);
+  if (
+    Number.isNaN(sy) ||
+    Number.isNaN(sm) ||
+    Number.isNaN(ty) ||
+    Number.isNaN(tm)
+  ) {
+    return 0;
+  }
+  return (ty - sy) * 12 + (tm - sm);
+}
+
+/**
+ * Calcula informações de parcela de um `RecurringItem` em `selectedMonth`.
+ * Retorna `null` se for uma conta fixa contínua (sem prazo de parcelas).
+ */
+export function getRecurringInstallmentInfo(
+  item: Pick<
+    RecurringItem,
+    'installment_total' | 'start_month' | 'created_at' | 'metadata'
+  >,
+  selectedMonth: string
+): RecurringInstallmentInfo | null {
+  const total = item.installment_total ?? null;
+  if (!total || total <= 1) {
+    return null;
+  }
+
+  const startMonth =
+    item.start_month && /^\d{4}-\d{2}$/.test(item.start_month)
+      ? item.start_month
+      : item.created_at && /^\d{4}-\d{2}/.test(item.created_at)
+      ? item.created_at.slice(0, 7)
+      : selectedMonth;
+
+  const installmentNumber = diffYearMonths(startMonth, selectedMonth) + 1;
+  const endMonth = addMonthsToYearMonth(startMonth, total - 1);
+
+  const firstActiveMonth =
+    typeof item.metadata?.first_active_month === 'string' &&
+    /^\d{4}-\d{2}$/.test(item.metadata.first_active_month)
+      ? item.metadata.first_active_month
+      : null;
+
+  const beforeFirstTracked =
+    firstActiveMonth !== null && selectedMonth < firstActiveMonth;
+
+  const isActiveInMonth =
+    !beforeFirstTracked &&
+    installmentNumber >= 1 &&
+    installmentNumber <= total;
+
+  return {
+    installmentNumber,
+    installmentTotal: total,
+    startMonth,
+    endMonth,
+    isActiveInMonth,
+    remainingAfterThisMonth: Math.max(0, total - installmentNumber),
+  };
+}
 
 /**
  * Identifica se um item recorrente representa recarga de benefício separado do dinheiro (ex: Flash / VA).
@@ -89,7 +166,6 @@ export function getRecurringUserShareCents(
       return Math.min(effectiveCents, Math.max(0, scaled));
     }
 
-    // Se apenas a regra do outro membro foi salva, minha parte é o complementar
     if (rules.length === 1 && typeof rules[0].share_cents === 'number') {
       const otherScaled = Math.min(
         effectiveCents,
@@ -165,7 +241,6 @@ export function computeRecurringSplits(
           })
         );
       }
-      // Conta variável com valor ajustado no mês: mantém a proporção exata!
       return splitCents(
         amountCents,
         'PERCENTAGE',
@@ -208,7 +283,6 @@ export function computeRecurringSplits(
     );
   }
 
-  // Caso de segurança extremo: apenas 1 pessoa interna cadastrada no household ainda
   if (internalMembers.length === 1) {
     const onlyMember = internalMembers[0];
     const myShare = getRecurringUserShareCents(
@@ -226,7 +300,7 @@ export function computeRecurringSplits(
 }
 
 /**
- * Compatibilidade com chamadas legadas que consultam a cota do usuário.
+ * Compatibilidade com chamadas que consultam a cota do usuário.
  */
 export function getMyShareInRecurringItem(params: {
   item: RecurringItem;
@@ -251,7 +325,10 @@ export function getMyShareInRecurringItem(params: {
 }
 
 /**
- * Gera a checklist mensal de contas e receitas fixas cruzando com lançamentos já realizados.
+ * Gera a checklist mensal unificada de:
+ * 1) Contas e receitas fixas contínuas e parceladas (`recurring_items`) ativas em `selectedMonth`;
+ * 2) Compras parceladas avulsas (`transactions` com `installment_total > 1` sem `recurring_item_id`),
+ *    marcadas como `PAID` (`isStandaloneCardInstallment = true`) para exibir na lista sem duplicar no saldo!
  */
 export function buildRecurringChecklist(params: {
   recurringItems: RecurringItem[];
@@ -277,38 +354,60 @@ export function buildRecurringChecklist(params: {
   const currentMonth = getCurrentYearMonth(now);
   const todayDay = now.getDate();
   const internalMembers = couplePeople.filter((p) => !p.is_external);
+  const externalIds = new Set(
+    couplePeople.filter((p) => p.is_external).map((p) => p.id)
+  );
   const myIndex = myPersonId
     ? internalMembers.findIndex((p) => p.id === myPersonId)
     : 0;
   const personMap = new Map(couplePeople.map((p) => [p.id, p]));
+  const matchedTxIds = new Set<string>();
 
-  const filteredItems = recurringItems.filter((item) => {
-    if (!item.is_active) return false;
-    if (scopeFilter === 'PERSONAL') {
-      if (item.scope === 'PERSONAL') return item.owner_id === myUserId;
-      const myShare = getRecurringUserShareCents(
-        item,
-        myUserId,
-        myPersonId,
-        internalMembers.length,
-        item.amount_cents,
-        myIndex <= 0
-      );
-      return myShare > 0;
-    }
-    if (scopeFilter === 'SHARED') {
-      return item.scope === 'SHARED';
-    }
-    return true;
-  });
+  const checklist: RecurringChecklistItem[] = [];
 
-  const checklist: RecurringChecklistItem[] = filteredItems.map((item) => {
+  for (const item of recurringItems) {
+    if (!item.is_active) continue;
+
     const matchedTx =
       monthTransactions.find(
         (tx) =>
           tx.recurring_item_id === item.id &&
           (tx.billing_month === selectedMonth || tx.date.startsWith(selectedMonth))
       ) ?? null;
+
+    const instInfo = getRecurringInstallmentInfo(item, selectedMonth);
+    if (instInfo) {
+      if (
+        instInfo.installmentNumber < 1 ||
+        instInfo.installmentNumber > instInfo.installmentTotal
+      ) {
+        continue;
+      }
+      if (!instInfo.isActiveInMonth && !matchedTx) {
+        continue;
+      }
+    }
+
+    if (scopeFilter === 'PERSONAL') {
+      if (item.scope === 'PERSONAL' && item.owner_id !== myUserId) continue;
+      if (item.scope === 'SHARED') {
+        const myShare = getRecurringUserShareCents(
+          item,
+          myUserId,
+          myPersonId,
+          internalMembers.length,
+          item.amount_cents,
+          myIndex <= 0
+        );
+        if (myShare <= 0) continue;
+      }
+    } else if (scopeFilter === 'SHARED') {
+      if (item.scope !== 'SHARED') continue;
+    }
+
+    if (matchedTx) {
+      matchedTxIds.add(matchedTx.id);
+    }
 
     const effectiveAmountCents = matchedTx ? matchedTx.amount_cents : item.amount_cents;
 
@@ -328,7 +427,6 @@ export function buildRecurringChecklist(params: {
           matchedTx.splits.length === 1 &&
           matchedTx.splits[0].share_cents === matchedTx.amount_cents
         ) {
-          // Proteção extra caso exista algum split antigo ainda não migrado
           myShareCents = getRecurringUserShareCents(
             item,
             myUserId,
@@ -341,11 +439,13 @@ export function buildRecurringChecklist(params: {
           myShareCents =
             matchedTx.splits.find((s) => s.person_id === myPersonId)?.share_cents ?? 0;
         }
-        splitsPreview = matchedTx.splits.map((s) => ({
-          personId: s.person_id,
-          personName: personMap.get(s.person_id)?.name ?? 'Membro',
-          shareCents: s.share_cents,
-        }));
+        splitsPreview = matchedTx.splits
+          .filter((s) => !externalIds.has(s.person_id))
+          .map((s) => ({
+            personId: s.person_id,
+            personName: personMap.get(s.person_id)?.name ?? 'Membro',
+            shareCents: s.share_cents,
+          }));
       } else {
         myShareCents = getRecurringUserShareCents(
           item,
@@ -397,7 +497,7 @@ export function buildRecurringChecklist(params: {
       daysUntilDue = item.due_day;
     }
 
-    return {
+    checklist.push({
       item,
       status,
       matchedTransaction: matchedTx,
@@ -406,8 +506,142 @@ export function buildRecurringChecklist(params: {
       myPercent,
       splitsPreview,
       daysUntilDue,
+      installmentNumber:
+        matchedTx?.installment_number ?? instInfo?.installmentNumber ?? null,
+      installmentTotal:
+        matchedTx?.installment_total ?? instInfo?.installmentTotal ?? null,
+      isStandaloneCardInstallment: false,
+    });
+  }
+
+  // 2. Compras parceladas avulsas (ex: lançadas pela barra de IA ou Modal de Lançamento no Cartão)
+  for (const tx of monthTransactions) {
+    if (matchedTxIds.has(tx.id)) continue;
+    if (tx.recurring_item_id) continue;
+    if (tx.type !== 'DESPESA') continue;
+    if (!tx.installment_total || tx.installment_total <= 1) continue;
+
+    let effectiveAmountCents = tx.amount_cents;
+    let myShareCents = 0;
+    let splitsPreview: Array<{
+      personId: string;
+      personName: string;
+      shareCents: number;
+    }> = [];
+
+    if (tx.scope === 'PERSONAL') {
+      if (scopeFilter === 'SHARED') continue;
+      if (tx.owner_id !== myUserId) continue;
+      myShareCents = tx.amount_cents;
+    } else {
+      // Escopo `SHARED`: ignora partes de terceiros externos (ex: compras da Mãe)
+      if (tx.splits && tx.splits.length > 0) {
+        const internalSplits = tx.splits.filter(
+          (s) => !externalIds.has(s.person_id)
+        );
+        const coupleTotal = internalSplits.reduce(
+          (acc, s) => acc + s.share_cents,
+          0
+        );
+        if (coupleTotal <= 0) continue;
+
+        effectiveAmountCents = coupleTotal;
+
+        if (
+          tx.split_type === 'EQUAL' &&
+          internalSplits.length === 1 &&
+          internalSplits[0].share_cents === tx.amount_cents
+        ) {
+          const virtual = splitCents(effectiveAmountCents, 'EQUAL', [
+            { person_id: internalMembers[0]?.id ?? 'p0' },
+            { person_id: internalMembers[1]?.id ?? 'p1' },
+          ]);
+          myShareCents =
+            myIndex <= 0 ? virtual[0].share_cents : virtual[1].share_cents;
+          splitsPreview = virtual.map((v, idx) => ({
+            personId: v.person_id,
+            personName:
+              internalMembers[idx]?.name ?? (idx === 0 ? 'Membro 1' : 'Membro 2'),
+            shareCents: v.share_cents,
+          }));
+        } else {
+          myShareCents = myPersonId
+            ? internalSplits.find((s) => s.person_id === myPersonId)?.share_cents ?? 0
+            : 0;
+          splitsPreview = internalSplits.map((s) => ({
+            personId: s.person_id,
+            personName: personMap.get(s.person_id)?.name ?? 'Membro',
+            shareCents: s.share_cents,
+          }));
+        }
+      } else {
+        const virtual = splitCents(effectiveAmountCents, 'EQUAL', [
+          { person_id: internalMembers[0]?.id ?? 'p0' },
+          { person_id: internalMembers[1]?.id ?? 'p1' },
+        ]);
+        myShareCents =
+          myIndex <= 0 ? virtual[0].share_cents : virtual[1].share_cents;
+        splitsPreview = virtual.map((v, idx) => ({
+          personId: v.person_id,
+          personName:
+            internalMembers[idx]?.name ?? (idx === 0 ? 'Membro 1' : 'Membro 2'),
+          shareCents: v.share_cents,
+        }));
+      }
+
+      if (scopeFilter === 'PERSONAL' && myShareCents <= 0) continue;
+    }
+
+    const parsedDay = Number(tx.date.split('-')[2] ?? 10);
+    const dueDay =
+      !Number.isNaN(parsedDay) && parsedDay >= 1 && parsedDay <= 31
+        ? parsedDay
+        : 10;
+
+    const syntheticItem: RecurringItem = {
+      id: `tx-inst-${tx.id}`,
+      household_id: tx.household_id,
+      owner_id: tx.owner_id,
+      scope: tx.scope,
+      type: 'DESPESA',
+      description: tx.description,
+      amount_cents: effectiveAmountCents,
+      is_variable_amount: false,
+      due_day: dueDay,
+      category_id: tx.category_id,
+      card_id: tx.card_id,
+      payment_method: tx.payment_method,
+      split_type: tx.split_type,
+      default_splits: [],
+      installment_total: tx.installment_total,
+      start_month: addMonthsToYearMonth(
+        selectedMonth,
+        -((tx.installment_number ?? 1) - 1)
+      ),
+      is_active: true,
+      metadata: { standalone_tx_id: tx.id },
+      created_at: tx.created_at,
     };
-  });
+
+    const myPercent =
+      effectiveAmountCents > 0
+        ? Math.round((myShareCents / effectiveAmountCents) * 100)
+        : 50;
+
+    checklist.push({
+      item: syntheticItem,
+      status: 'PAID',
+      matchedTransaction: tx,
+      effectiveAmountCents,
+      myShareCents,
+      myPercent,
+      splitsPreview,
+      daysUntilDue: 0,
+      installmentNumber: tx.installment_number ?? 1,
+      installmentTotal: tx.installment_total,
+      isStandaloneCardInstallment: true,
+    });
+  }
 
   const rank = { OVERDUE: 0, PENDING: 1, PAID: 2 };
   return checklist.sort((a, b) => {

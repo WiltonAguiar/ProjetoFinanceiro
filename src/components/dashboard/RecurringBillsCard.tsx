@@ -1,7 +1,8 @@
 'use client';
 
 // ============================================================================
-// CHECKLIST MENSAL DE GASTOS E RECEITAS FIXAS (1 CLIQUE + TRANSPARÊNCIA DE COTA)
+// CHECKLIST MENSAL DE GASTOS FIXOS E COMPRAS PARCELADAS (1 CLIQUE + PARCELAS)
+// - Mostra Contas Fixas Contínuas, Fixas Parceladas e Compras Parceladas no Cartão!
 // - Em `👤 Meu Perfil`: destaca `Sua parte` (ex: R$ 900 • 50% de R$ 1.800)
 // - Em `💑 Compartilhado`: destaca `Valor Total` + `Wilton R$ 900 • Samily R$ 900`
 // ============================================================================
@@ -11,10 +12,12 @@ import { APP_CONFIG } from '@/config/app.config';
 import { centsToReais, formatBRL, toCents } from '@/lib/domain/money';
 import { computeRecurringSplits } from '@/lib/domain/recurring';
 import type {
+  CreditCard,
   Person,
   RecurringChecklistItem,
   RecurringItem,
   ScopeType,
+  Transaction,
 } from '@/types/finance';
 import { PaperCard } from '@/components/ui/PaperCard';
 import { StickerButton } from '@/components/ui/StickerButton';
@@ -23,9 +26,11 @@ interface RecurringBillsCardProps {
   viewScope: ScopeType;
   checklist: RecurringChecklistItem[];
   people: Person[];
+  cards: CreditCard[];
   onConfirmItem: (item: RecurringItem, overrideCents?: number) => Promise<void>;
   onEditItem: (item: RecurringItem) => void;
   onDeleteItem: (id: string) => Promise<void>;
+  onDeleteStandaloneInstallment: (tx: Transaction) => Promise<void>;
   onOpenNewRecurring: () => void;
 }
 
@@ -33,9 +38,11 @@ export function RecurringBillsCard({
   viewScope,
   checklist,
   people,
+  cards,
   onConfirmItem,
   onEditItem,
   onDeleteItem,
+  onDeleteStandaloneInstallment,
   onOpenNewRecurring,
 }: RecurringBillsCardProps) {
   const [variablePopoverId, setVariablePopoverId] = useState<string | null>(null);
@@ -47,7 +54,11 @@ export function RecurringBillsCard({
   }
 
   const pendingCount = checklist.filter((c) => c.status !== 'PAID').length;
+  const installmentCount = checklist.filter(
+    (c) => c.installmentTotal && c.installmentTotal > 1
+  ).length;
   const personMap = new Map(people.map((p) => [p.id, p]));
+  const cardMap = new Map(cards.map((c) => [c.id, c]));
 
   const handleOneClick = async (entry: RecurringChecklistItem) => {
     if (entry.item.is_variable_amount && variablePopoverId !== entry.item.id) {
@@ -74,12 +85,21 @@ export function RecurringBillsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg flex items-center gap-2 text-cocoa">
-            📌 {viewScope === 'PERSONAL' ? 'Meus Fixos & Minha Cota no Casal' : 'Contas Fixas do Casal'}
+            📌{' '}
+            {viewScope === 'PERSONAL'
+              ? 'Meus Fixos & Parcelados do Mês'
+              : 'Contas Fixas & Parceladas do Casal'}
           </h2>
           <p className="text-xs font-semibold text-cocoasoft">
             {pendingCount === 0
-              ? 'Tudo confirmado neste mês! 🎉'
-              : `${pendingCount} item(ns) aguardando confirmação (sua parte já está reservada no saldo projetado)`}
+              ? installmentCount > 0
+                ? `Tudo em dia neste mês! (${installmentCount} parcelamento(s) ativo(s)) 🎉`
+                : 'Tudo confirmado neste mês! 🎉'
+              : `${pendingCount} item(ns) aguardando confirmação${
+                  installmentCount > 0
+                    ? ` • ${installmentCount} parcelamento(s) ativo(s)`
+                    : ''
+                } (sua parte já está reservada no saldo projetado)`}
           </p>
         </div>
 
@@ -88,14 +108,14 @@ export function RecurringBillsCard({
           size="sm"
           onClick={onOpenNewRecurring}
         >
-          ＋ Novo Fixo
+          ＋ Fixo / Parcelado
         </StickerButton>
       </div>
 
       {checklist.length === 0 ? (
         <div className="bg-paper border-2 border-dashed border-cocoasoft rounded-2xl p-4 text-center text-xs sm:text-sm font-semibold text-cocoasoft">
-          Cadastre Salário, Aluguel, Internet, Luz ou Streaming uma única vez e
-          confirme todo mês com 1 clique!
+          Cadastre Salário, Aluguel, Internet, Luz ou Compras Parceladas no Cartão —
+          tudo fica organizado mês a mês aqui!
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -105,6 +125,14 @@ export function RecurringBillsCard({
             const isIncome = entry.item.type === 'RECEITA';
             const isShared = entry.item.scope === 'SHARED';
             const isBenefit = Boolean(entry.item.metadata?.is_benefit);
+            const hasInstallments = Boolean(
+              entry.installmentTotal && entry.installmentTotal > 1
+            );
+            const isLastInstallment =
+              hasInstallments && entry.installmentNumber === entry.installmentTotal;
+            const linkedCard = entry.item.card_id
+              ? cardMap.get(entry.item.card_id) ?? null
+              : null;
 
             const coupleBreakdownLabel = entry.splitsPreview
               .map((sp) => `${sp.personName} ${formatBRL(sp.shareCents)}`)
@@ -132,7 +160,7 @@ export function RecurringBillsCard({
                 key={entry.item.id}
                 className={`border-[1.5px] border-cocoa rounded-2xl p-3 flex flex-col gap-2 transition ${
                   isPaid
-                    ? 'bg-pastelmintlight/60 opacity-85'
+                    ? 'bg-pastelmintlight/60 opacity-90'
                     : isOverdue
                     ? 'bg-pastelpinklight/70'
                     : 'bg-cardwarm'
@@ -141,13 +169,41 @@ export function RecurringBillsCard({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-display text-sm text-cocoa flex items-center gap-1.5 flex-wrap">
-                      <span>{isBenefit ? '🎟️' : isIncome ? '💰' : '🧾'}</span>
+                      <span>
+                        {isBenefit
+                          ? '🎟️'
+                          : isIncome
+                          ? '💰'
+                          : linkedCard
+                          ? '💳'
+                          : '🧾'}
+                      </span>
                       <span className="truncate">{entry.item.description}</span>
+
+                      {hasInstallments && (
+                        <span
+                          className={`text-[10px] border border-cocoa rounded-full px-2 py-0.2 ${
+                            isLastInstallment ? 'bg-pastelmint' : 'bg-pastellavender'
+                          }`}
+                        >
+                          {isLastInstallment
+                            ? `🎉 Última ${entry.installmentNumber}/${entry.installmentTotal}`
+                            : `🔢 Parcela ${entry.installmentNumber}/${entry.installmentTotal}`}
+                        </span>
+                      )}
+
+                      {linkedCard && (
+                        <span className="text-[10px] bg-white border border-cocoa rounded-full px-2 py-0.2">
+                          💳 {linkedCard.name}
+                        </span>
+                      )}
+
                       {isShared && (
                         <span className="text-[10px] bg-pastelblue border border-cocoa rounded-full px-2 py-0.2">
                           💑 Casal
                         </span>
                       )}
+
                       {entry.item.is_variable_amount && (
                         <span className="text-[10px] bg-pastelyellow border border-cocoa rounded-full px-2 py-0.2">
                           ⚡ Variável
@@ -195,7 +251,7 @@ export function RecurringBillsCard({
                   <div className="flex items-center gap-1 shrink-0">
                     {isPaid ? (
                       <span className="inline-flex items-center gap-1 bg-pastelmint border border-cocoa rounded-full px-2.5 py-1 font-display text-xs text-cocoa">
-                        ✅ Pago
+                        {linkedCard ? '💳 Na fatura' : '✅ Pago'}
                       </span>
                     ) : (
                       <StickerButton
@@ -213,19 +269,34 @@ export function RecurringBillsCard({
                       </StickerButton>
                     )}
 
-                    <button
-                      type="button"
-                      title="Editar conta fixa e divisão"
-                      onClick={() => onEditItem(entry.item)}
-                      className="text-xs font-bold text-cocoasoft hover:text-cocoa px-1 py-1"
-                    >
-                      ✏️
-                    </button>
+                    {!entry.isStandaloneCardInstallment && (
+                      <button
+                        type="button"
+                        title="Editar conta fixa / parcelas"
+                        onClick={() => onEditItem(entry.item)}
+                        className="text-xs font-bold text-cocoasoft hover:text-cocoa px-1 py-1"
+                      >
+                        ✏️
+                      </button>
+                    )}
 
                     <button
                       type="button"
-                      title="Excluir recorrência"
-                      onClick={() => void onDeleteItem(entry.item.id)}
+                      title={
+                        entry.isStandaloneCardInstallment
+                          ? 'Remover todas as parcelas desta compra'
+                          : 'Excluir conta fixa / parcelada'
+                      }
+                      onClick={() => {
+                        if (
+                          entry.isStandaloneCardInstallment &&
+                          entry.matchedTransaction
+                        ) {
+                          void onDeleteStandaloneInstallment(entry.matchedTransaction);
+                        } else {
+                          void onDeleteItem(entry.item.id);
+                        }
+                      }}
                       className="text-xs font-bold text-cocoamuted hover:text-red-700 px-1 py-1"
                     >
                       ✕

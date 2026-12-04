@@ -5,6 +5,8 @@
 // ============================================================================
 
 import { NextResponse } from 'next/server';
+
+export const maxDuration = 30;
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { aiProvider } from '@/lib/ai/gemini.provider';
 import {

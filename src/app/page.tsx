@@ -168,9 +168,11 @@ export default function HomePage() {
               viewScope={ctrl.viewScope}
               checklist={ctrl.recurringChecklist}
               people={ctrl.people}
+              cards={ctrl.cards}
               onConfirmItem={ctrl.handleConfirmRecurring}
               onEditItem={(item) => { ctrl.setEditingRecurring(item); ctrl.setActiveModal('RECURRING'); }}
               onDeleteItem={ctrl.handleDeleteRecurring}
+              onDeleteStandaloneInstallment={(tx) => ctrl.handleDeleteTransaction(tx, true)}
               onOpenNewRecurring={() => { ctrl.setEditingRecurring(null); ctrl.setActiveModal('RECURRING'); }}
             />
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">

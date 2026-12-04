@@ -5,6 +5,8 @@
 // ============================================================================
 
 import { NextResponse } from 'next/server';
+
+export const maxDuration = 30;
 import { APP_CONFIG } from '@/config/app.config';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { aiProvider } from '@/lib/ai/gemini.provider';
@@ -39,6 +41,7 @@ import {
   confirmRecurringItemRepo,
   createRecurringItemRepo,
   listRecurringItemsRepo,
+  syncRecurringCardInstallmentsRepo,
 } from '@/lib/repositories/recurring.repo';
 import {
   createTransactionWithInstallmentsRepo,
@@ -461,7 +464,7 @@ export async function POST(request: Request) {
       } satisfies SmartCommandResponse);
     }
 
-    // INTENÇÃO 2: CRIAR CONTA/RECEITA FIXA MENSAL
+    // INTENÇÃO 2: CRIAR CONTA/RECEITA FIXA MENSAL OU PARCELADA
     if (parsed.intent === 'CREATE_RECURRING' && parsed.recurring_to_create) {
       const rec = parsed.recurring_to_create;
       const scope = manualOverrides.scope ?? rec.scope;
@@ -476,6 +479,28 @@ export async function POST(request: Request) {
             categories,
           });
 
+      const normRecCard = rec.card_name ? normalizeText(rec.card_name) : '';
+      const matchedRecCard =
+        manualOverrides.cardId !== undefined
+          ? manualOverrides.cardId
+            ? cards.find((c) => c.id === manualOverrides.cardId) ?? null
+            : null
+          : normRecCard
+          ? cards.find((c) => normalizeText(c.name).includes(normRecCard)) ??
+            favoriteCard
+          : /credito|crédito|cartao|cartão/i.test(rec.payment_method ?? '')
+          ? favoriteCard
+          : null;
+
+      const finalRecPaymentMethod = matchedRecCard
+        ? 'Crédito'
+        : manualOverrides.paymentMethod || rec.payment_method || 'Pix';
+
+      const instTotal =
+        rec.installment_total && rec.installment_total > 1
+          ? Math.min(72, Math.round(rec.installment_total))
+          : null;
+
       const created = await createRecurringItemRepo(
         {
           household_id: household.id,
@@ -484,28 +509,45 @@ export async function POST(request: Request) {
           type: rec.type,
           description: rec.description,
           amount_cents: amountCents,
-          is_variable_amount: Boolean(rec.is_variable_amount),
-          due_day: rec.due_day || 10,
+          is_variable_amount: instTotal ? false : Boolean(rec.is_variable_amount),
+          due_day: rec.due_day || matchedRecCard?.due_day || 10,
           category_id: matchedCat?.id ?? null,
-          card_id: manualOverrides.cardId ?? null,
-          payment_method:
-            manualOverrides.paymentMethod || rec.payment_method || 'Pix',
+          card_id: matchedRecCard?.id ?? null,
+          payment_method: finalRecPaymentMethod,
           split_type: scope === 'SHARED' ? 'EQUAL' : 'SINGLE_PERSON',
           default_splits: [],
+          installment_total: instTotal,
+          start_month: instTotal ? selectedMonth : null,
+          metadata: instTotal ? { first_active_month: selectedMonth } : {},
         },
         supabase
       );
+
+      if (instTotal && matchedRecCard) {
+        await syncRecurringCardInstallmentsRepo(
+          {
+            item: created,
+            fromMonth: selectedMonth,
+            paidByUserId: profile.user_id,
+            couplePeople: people,
+            enableCardSync: true,
+          },
+          supabase
+        );
+      }
 
       return NextResponse.json({
         ok: true,
         intent: 'CREATE_RECURRING',
         transcript: parsed.transcript,
-        title: 'Conta fixa mensal cadastrada!',
-        message: `"${created.description}" (${formatBRL(
-          created.amount_cents
-        )} todo dia ${created.due_day}${
+        title: instTotal
+          ? `Conta parcelada (${instTotal}x) cadastrada!`
+          : 'Conta fixa mensal cadastrada!',
+        message: `"${created.description}" (${
+          instTotal ? `${instTotal}x de ` : ''
+        }${formatBRL(created.amount_cents)} todo dia ${created.due_day}${
           scope === 'SHARED' ? ' • dividido 50/50 no casal' : ''
-        }) foi adicionada à checklist mensal.`,
+        }) foi adicionada aos fixos do mês.`,
       } satisfies SmartCommandResponse);
     }
 
